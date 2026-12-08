@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 
 enum NoticeCategory {
   all,
-  academic,
-  exam,
-  event,
-  emergency,
+  classes,
+  exams,
   general,
+  events,
+  emergency,
 }
 
 extension NoticeCategoryX on NoticeCategory {
@@ -14,16 +14,16 @@ extension NoticeCategoryX on NoticeCategory {
     switch (this) {
       case NoticeCategory.all:
         return 'All';
-      case NoticeCategory.academic:
-        return 'Academic';
-      case NoticeCategory.exam:
-        return 'Exam';
-      case NoticeCategory.event:
+      case NoticeCategory.classes:
+        return 'Classes';
+      case NoticeCategory.exams:
+        return 'Exams';
+      case NoticeCategory.general:
+        return 'General';
+      case NoticeCategory.events:
         return 'Events';
       case NoticeCategory.emergency:
         return 'Emergency';
-      case NoticeCategory.general:
-        return 'General';
     }
   }
 
@@ -31,33 +31,33 @@ extension NoticeCategoryX on NoticeCategory {
     switch (this) {
       case NoticeCategory.all:
         return 'সব';
-      case NoticeCategory.academic:
-        return 'একাডেমিক';
-      case NoticeCategory.exam:
+      case NoticeCategory.classes:
+        return 'ক্লাস';
+      case NoticeCategory.exams:
         return 'পরীক্ষা';
-      case NoticeCategory.event:
+      case NoticeCategory.general:
+        return 'সাধারণ';
+      case NoticeCategory.events:
         return 'ইভেন্ট';
       case NoticeCategory.emergency:
         return 'জরুরি';
-      case NoticeCategory.general:
-        return 'সাধারণ';
     }
   }
 
   Color get color {
     switch (this) {
       case NoticeCategory.all:
-        return Colors.blueGrey;
-      case NoticeCategory.academic:
-        return const Color(0xFF1E88E5); // Blue
-      case NoticeCategory.exam:
-        return const Color(0xFF8E24AA); // Purple
-      case NoticeCategory.event:
-        return const Color(0xFF43A047); // Green
-      case NoticeCategory.emergency:
-        return const Color(0xFFE53935); // Red
+        return const Color(0xFF0891B2);
+      case NoticeCategory.classes:
+        return const Color(0xFF0284C7); // Sky Blue
+      case NoticeCategory.exams:
+        return const Color(0xFF7C3AED); // Purple
       case NoticeCategory.general:
-        return const Color(0xFFFB8C00); // Orange
+        return const Color(0xFF059669); // Emerald Green
+      case NoticeCategory.events:
+        return const Color(0xFFD97706); // Amber
+      case NoticeCategory.emergency:
+        return const Color(0xFFE5484D); // Accent Red
     }
   }
 
@@ -65,16 +65,16 @@ extension NoticeCategoryX on NoticeCategory {
     switch (this) {
       case NoticeCategory.all:
         return Icons.grid_view_rounded;
-      case NoticeCategory.academic:
-        return Icons.school_rounded;
-      case NoticeCategory.exam:
-        return Icons.assignment_turned_in_rounded;
-      case NoticeCategory.event:
+      case NoticeCategory.classes:
+        return Icons.menu_book_rounded;
+      case NoticeCategory.exams:
+        return Icons.assignment_rounded;
+      case NoticeCategory.general:
+        return Icons.info_outline_rounded;
+      case NoticeCategory.events:
         return Icons.event_rounded;
       case NoticeCategory.emergency:
         return Icons.warning_amber_rounded;
-      case NoticeCategory.general:
-        return Icons.campaign_rounded;
     }
   }
 }

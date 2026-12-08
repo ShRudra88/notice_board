@@ -11,51 +11,61 @@ class NoticeRepository {
     required this.localService,
   });
 
-  Future<List<Notice>> fetchNotices() async {
+  Future<List<Notice>> fetchNotices({bool unreadOnly = false}) async {
     final readIds = await localService.getReadNoticeIds();
     final pinnedIds = await localService.getPinnedNoticeIds();
 
     try {
-      final response = await dioMockAdapter.dio.get('/api/v1/notices');
+      final path = unreadOnly ? '/notices?filter=unread' : '/notices';
+      final response = await dioMockAdapter.dio.get(path);
+
       if (response.statusCode == 200 && response.data != null) {
-        final List rawList = response.data['data'] as List;
+        final List rawList = response.data['notices'] as List;
         final serverNotices = rawList.map((item) {
           final notice = Notice.fromJson(item as Map<String, dynamic>);
+          final isReadLocally = readIds.contains(notice.id);
+          final isPinnedLocally = pinnedIds.contains(notice.id);
           return notice.copyWith(
-            isRead: readIds.contains(notice.id) || notice.isRead,
-            isPinned: pinnedIds.contains(notice.id) ? true : notice.isPinned,
+            isRead: isReadLocally || notice.isRead,
+            isPinned: isPinnedLocally || notice.isPinned,
           );
         }).toList();
 
-        // Sort: Pinned first, then newest postedAt date
+        // Sort: Pinned first, then newest publishedAt
         serverNotices.sort((a, b) {
           if (a.isPinned != b.isPinned) {
             return a.isPinned ? -1 : 1;
           }
-          return b.postedAt.compareTo(a.postedAt);
+          return b.publishedAt.compareTo(a.publishedAt);
         });
 
-        // Persist to local cache for offline usage
+        // Update local cache
         await localService.cacheNotices(serverNotices);
         return serverNotices;
       }
-      throw Exception('Unexpected server response format');
+      throw Exception('Failed to parse notices from mock backend response');
     } catch (e) {
-      // Fallback to offline cache
+      // Offline fallback from SharedPreferences cache
       final cached = await localService.getCachedNotices();
       if (cached != null && cached.isNotEmpty) {
-        final syncedCached = cached.map((notice) {
+        var syncedCached = cached.map((notice) {
+          final isReadLocally = readIds.contains(notice.id);
+          final isPinnedLocally = pinnedIds.contains(notice.id);
           return notice.copyWith(
-            isRead: readIds.contains(notice.id) || notice.isRead,
-            isPinned: pinnedIds.contains(notice.id) ? true : notice.isPinned,
+            isRead: isReadLocally || notice.isRead,
+            isPinned: isPinnedLocally || notice.isPinned,
           );
         }).toList();
+
+        if (unreadOnly) {
+          syncedCached = syncedCached.where((n) => !n.isRead).toList();
+        }
 
         syncedCached.sort((a, b) {
           if (a.isPinned != b.isPinned) {
             return a.isPinned ? -1 : 1;
           }
-          return b.postedAt.compareTo(a.postedAt);
+          return b.publishedAt.compareTo(a.publishedAt);
         });
 
         return syncedCached;
@@ -65,18 +75,38 @@ class NoticeRepository {
   }
 
   Future<void> markAsRead(String noticeId) async {
-    await localService.markAsRead(noticeId);
+    try {
+      await dioMockAdapter.dio.post('/notices/$noticeId/read');
+      await localService.markAsRead(noticeId);
+    } catch (e) {
+      // Re-throw to allow optimistic UI rollback handling
+      rethrow;
+    }
   }
 
   Future<void> markAsUnread(String noticeId) async {
-    await localService.markAsUnread(noticeId);
+    try {
+      await dioMockAdapter.dio.post('/notices/$noticeId/unread');
+      await localService.markAsUnread(noticeId);
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<void> markAllAsRead(List<String> allNoticeIds) async {
+    try {
+      await dioMockAdapter.dio.post('/notices/read-all');
+      await localService.saveReadStatusSet(allNoticeIds.toSet());
+    } catch (e) {
+      rethrow;
+    }
   }
 
   Future<void> togglePin(String noticeId) async {
     await localService.togglePin(noticeId);
   }
 
-  void setSimulateError(bool value) {
-    dioMockAdapter.shouldSimulateError = value;
+  void triggerSingleShotFailure() {
+    dioMockAdapter.shouldFailNextRequest = true;
   }
 }

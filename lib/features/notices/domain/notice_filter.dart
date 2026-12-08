@@ -1,28 +1,34 @@
 import 'notice_category.dart';
 
+enum NoticeFilterType { all, unread }
+
 class NoticeFilterState {
+  final NoticeFilterType filterType;
   final NoticeCategory selectedCategory;
   final String searchQuery;
-  final bool showUnreadOnly;
 
   const NoticeFilterState({
+    this.filterType = NoticeFilterType.all,
     this.selectedCategory = NoticeCategory.all,
     this.searchQuery = '',
-    this.showUnreadOnly = false,
   });
 
+  bool get isUnreadOnly => filterType == NoticeFilterType.unread;
+
   NoticeFilterState copyWith({
+    NoticeFilterType? filterType,
     NoticeCategory? selectedCategory,
     String? searchQuery,
-    bool? showUnreadOnly,
   }) {
     return NoticeFilterState(
+      filterType: filterType ?? this.filterType,
       selectedCategory: selectedCategory ?? this.selectedCategory,
       searchQuery: searchQuery ?? this.searchQuery,
-      showUnreadOnly: showUnreadOnly ?? this.showUnreadOnly,
     );
   }
 
   bool get hasActiveFilters =>
-      selectedCategory != NoticeCategory.all || searchQuery.isNotEmpty || showUnreadOnly;
+      filterType != NoticeFilterType.all ||
+      selectedCategory != NoticeCategory.all ||
+      searchQuery.trim().isNotEmpty;
 }

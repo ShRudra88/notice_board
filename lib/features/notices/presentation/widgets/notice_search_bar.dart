@@ -31,7 +31,8 @@ class _NoticeSearchBarState extends ConsumerState<NoticeSearchBar> {
     final language = ref.watch(languageProvider);
     final strings = ref.watch(appStringsProvider);
     final theme = Theme.of(context);
-    final isErrorSimulated = ref.watch(simulateErrorProvider);
+    final debugFailActive = ref.watch(debugFailSwitchProvider);
+    final primaryTeal = const Color(0xFF0891B2);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -61,7 +62,7 @@ class _NoticeSearchBarState extends ConsumerState<NoticeSearchBar> {
                   ),
                   prefixIcon: Icon(
                     Icons.search_rounded,
-                    color: theme.colorScheme.primary,
+                    color: primaryTeal,
                   ),
                   suffixIcon: _controller.text.isNotEmpty
                       ? IconButton(
@@ -80,7 +81,7 @@ class _NoticeSearchBarState extends ConsumerState<NoticeSearchBar> {
           ),
           const SizedBox(width: 8),
 
-          // Language Switcher Button (EN / BN)
+          // Language Switcher (EN / BN)
           Material(
             color: Colors.transparent,
             borderRadius: BorderRadius.circular(24),
@@ -93,10 +94,10 @@ class _NoticeSearchBarState extends ConsumerState<NoticeSearchBar> {
                 height: 48,
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.primaryContainer.withAlpha(180),
+                  color: primaryTeal.withAlpha(20),
                   borderRadius: BorderRadius.circular(24),
                   border: Border.all(
-                    color: theme.colorScheme.primary.withAlpha(80),
+                    color: primaryTeal.withAlpha(80),
                   ),
                 ),
                 child: Row(
@@ -104,7 +105,7 @@ class _NoticeSearchBarState extends ConsumerState<NoticeSearchBar> {
                     Icon(
                       Icons.language_rounded,
                       size: 18,
-                      color: theme.colorScheme.primary,
+                      color: primaryTeal,
                     ),
                     const SizedBox(width: 6),
                     Text(
@@ -112,7 +113,7 @@ class _NoticeSearchBarState extends ConsumerState<NoticeSearchBar> {
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 13,
-                        color: theme.colorScheme.primary,
+                        color: primaryTeal,
                       ),
                     ),
                   ],
@@ -122,32 +123,46 @@ class _NoticeSearchBarState extends ConsumerState<NoticeSearchBar> {
           ),
           const SizedBox(width: 6),
 
-          // Network Error Simulation Toggle Button
+          // Single-Shot Debug Fail Switch Button
           IconButton(
-            tooltip: strings.simulateError,
-            icon: Icon(
-              isErrorSimulated ? Icons.wifi_off_rounded : Icons.wifi_rounded,
-              color: isErrorSimulated ? Colors.redAccent : theme.hintColor,
+            tooltip: strings.simulateErrorToggle,
+            icon: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Icon(
+                  debugFailActive ? Icons.bug_report_rounded : Icons.bug_report_outlined,
+                  color: debugFailActive ? Colors.redAccent : theme.hintColor,
+                ),
+                if (debugFailActive)
+                  Positioned(
+                    right: -2,
+                    top: -2,
+                    child: Container(
+                      width: 8,
+                      height: 8,
+                      decoration: const BoxDecoration(
+                        color: Colors.redAccent,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+              ],
             ),
             onPressed: () {
-              final newValue = !isErrorSimulated;
-              ref.read(simulateErrorProvider.notifier).state = newValue;
-              ref.read(noticeRepositoryProvider).setSimulateError(newValue);
+              final newFailState = !debugFailActive;
+              ref.read(debugFailSwitchProvider.notifier).state = newFailState;
 
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                  backgroundColor: newValue ? Colors.red[800] : Colors.green[800],
+                  backgroundColor: newFailState ? Colors.red[800] : Colors.green[800],
                   content: Text(
-                    newValue
-                        ? 'Simulating Network Error! Pull to refresh or hit Retry.'
-                        : 'Network restored to normal mode.',
+                    newFailState
+                        ? 'Single-Shot Debug Failure ON! Next load or save will fail & rollback.'
+                        : 'Single-Shot Debug Failure OFF.',
                   ),
                   duration: const Duration(seconds: 2),
                 ),
               );
-
-              // Reload to reflect error state if toggle on
-              ref.read(noticeListProvider.notifier).loadNotices();
             },
           ),
         ],

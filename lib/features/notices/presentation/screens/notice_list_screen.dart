@@ -16,7 +16,36 @@ class NoticeListScreen extends ConsumerWidget {
     final filteredNoticesAsync = ref.watch(filteredNoticesProvider);
     final unreadCount = ref.watch(unreadCountProvider);
     final totalCount = ref.watch(totalCountProvider);
-    final isErrorSimulated = ref.watch(simulateErrorProvider);
+    final filterState = ref.watch(filterStateProvider);
+    final primaryTeal = const Color(0xFF0891B2);
+
+    // Listen for Rollback Events to show Snackbar + Retry
+    ref.listen<RollbackEvent?>(rollbackEventStreamProvider, (previous, next) {
+      if (next != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: const Color(0xFFE5484D),
+            content: Text(next.message),
+            duration: const Duration(seconds: 4),
+            action: SnackBarAction(
+              label: strings.retry,
+              textColor: Colors.white,
+              onPressed: () {
+                if (next.noticeId == 'ALL') {
+                  ref.read(noticeListProvider.notifier).markAllAsRead();
+                } else if (next.intendedReadState) {
+                  ref.read(noticeListProvider.notifier).markAsRead(next.noticeId);
+                } else {
+                  ref.read(noticeListProvider.notifier).markAsUnread(next.noticeId);
+                }
+              },
+            ),
+          ),
+        );
+        // Reset event after consuming
+        ref.read(rollbackEventStreamProvider.notifier).state = null;
+      }
+    });
 
     return Scaffold(
       backgroundColor: theme.colorScheme.surface,
@@ -29,12 +58,12 @@ class NoticeListScreen extends ConsumerWidget {
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: theme.colorScheme.primaryContainer,
+                color: primaryTeal.withAlpha(25),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Icon(
                 Icons.campaign_rounded,
-                color: theme.colorScheme.primary,
+                color: primaryTeal,
                 size: 24,
               ),
             ),
@@ -61,18 +90,31 @@ class NoticeListScreen extends ConsumerWidget {
           ],
         ),
         actions: [
+          // Mark All Read Action Button
+          if (unreadCount > 0)
+            IconButton(
+              tooltip: strings.markAllRead,
+              icon: Icon(
+                Icons.done_all_rounded,
+                color: primaryTeal,
+              ),
+              onPressed: () {
+                ref.read(noticeListProvider.notifier).markAllAsRead();
+              },
+            ),
+
           // Unread Pill Badge
           if (unreadCount > 0)
             Container(
-              margin: const EdgeInsets.only(right: 16),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              margin: const EdgeInsets.only(right: 16, left: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(
-                color: const Color(0xFF0052CC),
+                color: primaryTeal,
                 borderRadius: BorderRadius.circular(20),
                 boxShadow: [
                   BoxShadow(
-                    color: const Color(0xFF0052CC).withAlpha(100),
-                    blurRadius: 8,
+                    color: primaryTeal.withAlpha(100),
+                    blurRadius: 6,
                     offset: const Offset(0, 2),
                   ),
                 ],
@@ -82,14 +124,14 @@ class NoticeListScreen extends ConsumerWidget {
                   const Icon(
                     Icons.mark_email_unread_rounded,
                     color: Colors.white,
-                    size: 14,
+                    size: 13,
                   ),
-                  const SizedBox(width: 5),
+                  const SizedBox(width: 4),
                   Text(
                     strings.formatUnread(unreadCount),
                     style: const TextStyle(
                       color: Colors.white,
-                      fontSize: 12,
+                      fontSize: 11.5,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -103,45 +145,22 @@ class NoticeListScreen extends ConsumerWidget {
           // Search Bar
           const NoticeSearchBar(),
 
-          // Category Filter Chips & Unread Switch
+          // Category & Filter Chips
           const NoticeFilterChips(),
-
-          // Offline / Error Simulation Indicator Banner
-          if (isErrorSimulated)
-            Container(
-              width: double.infinity,
-              color: Colors.amber[800],
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              child: Row(
-                children: [
-                  const Icon(Icons.wifi_off_rounded, color: Colors.white, size: 16),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      strings.offlineMode,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
 
           const SizedBox(height: 4),
 
           // Main Notices Content View
           Expanded(
             child: RefreshIndicator(
+              color: primaryTeal,
               onRefresh: () async {
                 await ref.read(noticeListProvider.notifier).loadNotices(isRefresh: true);
               },
               child: filteredNoticesAsync.when(
                 data: (notices) {
                   if (notices.isEmpty) {
-                    return _buildEmptyState(context, ref);
+                    return _buildEmptyState(context, ref, filterState.isUnreadOnly);
                   }
 
                   final pinnedNotices = notices.where((n) => n.isPinned).toList();
@@ -150,7 +169,7 @@ class NoticeListScreen extends ConsumerWidget {
                   return ListView(
                     padding: const EdgeInsets.only(top: 4, bottom: 24),
                     children: [
-                      // Pinned Notices Section
+                      // Pinned Section
                       if (pinnedNotices.isNotEmpty) ...[
                         _buildSectionHeader(
                           context,
@@ -167,9 +186,9 @@ class NoticeListScreen extends ConsumerWidget {
                       if (otherNotices.isNotEmpty) ...[
                         _buildSectionHeader(
                           context,
-                          strings.allNoticesSection,
+                          strings.recentSection,
                           Icons.article_rounded,
-                          theme.colorScheme.primary,
+                          primaryTeal,
                           otherNotices.length,
                         ),
                         ...otherNotices.map((n) => NoticeCard(key: ValueKey(n.id), notice: n)),
@@ -243,9 +262,10 @@ class NoticeListScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildEmptyState(BuildContext context, WidgetRef ref) {
+  Widget _buildEmptyState(BuildContext context, WidgetRef ref, bool isUnreadFilter) {
     final strings = ref.watch(appStringsProvider);
     final theme = Theme.of(context);
+    final primaryTeal = const Color(0xFF0891B2);
 
     return SingleChildScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -257,37 +277,44 @@ class NoticeListScreen extends ConsumerWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.all(22),
               decoration: BoxDecoration(
-                color: theme.colorScheme.primaryContainer.withAlpha(80),
+                color: isUnreadFilter ? Colors.green.withAlpha(30) : primaryTeal.withAlpha(25),
                 shape: BoxShape.circle,
               ),
               child: Icon(
-                Icons.search_off_rounded,
+                isUnreadFilter ? Icons.verified_outlined : Icons.search_off_rounded,
                 size: 56,
-                color: theme.colorScheme.primary,
+                color: isUnreadFilter ? Colors.green[700] : primaryTeal,
               ),
             ),
             const SizedBox(height: 20),
             Text(
-              strings.noNoticesFound,
+              isUnreadFilter ? strings.allCaughtUpTitle : strings.noNoticesFound,
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.bold,
+                fontSize: 18,
               ),
             ),
             const SizedBox(height: 8),
             Text(
-              strings.noNoticesSubtitle,
+              isUnreadFilter ? strings.allCaughtUpSubtitle : strings.noNoticesSubtitle,
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.hintColor,
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 24),
             ElevatedButton.icon(
               onPressed: () {
                 ref.read(filterStateProvider.notifier).resetFilters();
+                ref.read(noticeListProvider.notifier).loadNotices();
               },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: primaryTeal,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              ),
               icon: const Icon(Icons.refresh_rounded, size: 18),
               label: Text(strings.clearFilters),
             ),
@@ -311,15 +338,15 @@ class NoticeListScreen extends ConsumerWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.all(22),
               decoration: BoxDecoration(
-                color: Colors.red.withAlpha(30),
+                color: const Color(0xFFE5484D).withAlpha(25),
                 shape: BoxShape.circle,
               ),
               child: const Icon(
-                Icons.cloud_off_rounded,
+                Icons.wifi_off_rounded,
                 size: 56,
-                color: Colors.redAccent,
+                color: Color(0xFFE5484D),
               ),
             ),
             const SizedBox(height: 20),
@@ -327,7 +354,8 @@ class NoticeListScreen extends ConsumerWidget {
               strings.errorTitle,
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.bold,
-                color: Colors.redAccent,
+                color: const Color(0xFFE5484D),
+                fontSize: 18,
               ),
             ),
             const SizedBox(height: 8),
@@ -346,7 +374,7 @@ class NoticeListScreen extends ConsumerWidget {
                 ref.read(noticeListProvider.notifier).loadNotices(isRefresh: true);
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: theme.colorScheme.primary,
+                backgroundColor: const Color(0xFF0891B2),
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
               ),

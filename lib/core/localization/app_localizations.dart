@@ -10,12 +10,16 @@ class AppStrings {
   String get appTitle => isBn ? 'নোটিশ বোর্ড' : 'NoticeBoard';
   String get appSubtitle => isBn ? 'শিক্ষার্থীদের জন্য তাত্ক্ষণিক ঘোষণা' : 'Instant announcements for students';
   String get searchPlaceholder => isBn ? 'শিরোনাম বা বিষয়বস্তু খুঁজুন...' : 'Search title or content...';
-  String get unreadOnly => isBn ? 'অপঠিত নোটিশ' : 'Unread Only';
+  String get unreadFilter => isBn ? 'অপঠিত' : 'Unread';
+  String get allFilter => isBn ? 'সব' : 'All';
   String get pinnedSection => isBn ? 'পিন করা নোটিশ' : 'Pinned Notices';
-  String get allNoticesSection => isBn ? 'সাম্প্রতিক ঘোষণা' : 'Recent Announcements';
+  String get recentSection => isBn ? 'সাম্প্রতিক ঘোষণা' : 'Recent Announcements';
+  String get markAllRead => isBn ? 'সব পঠিত চিহ্নিত করুন' : 'Mark all read';
   String get noNoticesFound => isBn ? 'কোনো নোটিশ পাওয়া যায়নি' : 'No notices found';
-  String get noNoticesSubtitle => isBn ? 'অন্য ফিল্টার বা অনুসন্ধান শব্দ প্রয়োগ করে চেষ্টা করুন।' : 'Try applying different filters or search terms.';
-  String get errorTitle => isBn ? 'নোটিশ লোড করা সম্ভব হয়নি' : 'Failed to load notices';
+  String get noNoticesSubtitle => isBn ? 'অন্য ফিল্টার বা অনুসন্ধান শব্দ ব্যবহার করে চেষ্টা করুন।' : 'Try applying different filters or search terms.';
+  String get allCaughtUpTitle => isBn ? 'আপনি সব নোটিশ পড়ে ফেলেছেন!' : "You're all caught up";
+  String get allCaughtUpSubtitle => isBn ? 'এই মুহূর্তে আপনার কোনো অপঠিত নোটিশ নেই।' : 'There are no unread notices at the moment.';
+  String get errorTitle => isBn ? 'নোটিশ লোড করতে ব্যর্থ হয়েছে' : 'Failed to load notices';
   String get retry => isBn ? 'পুনরায় চেষ্টা করুন' : 'Retry';
   String get postedBy => isBn ? 'প্রকাশক' : 'Posted by';
   String get markAsRead => isBn ? 'পঠিত চিহ্নিত করুন' : 'Mark as read';
@@ -23,12 +27,12 @@ class AppStrings {
   String get pin => isBn ? 'পিন করুন' : 'Pin';
   String get unpin => isBn ? 'আনপিন করুন' : 'Unpin';
   String get attachment => isBn ? 'সংযুক্তি' : 'Attachment';
-  String get simulateError => isBn ? 'নেটওয়ার্ক ত্রুটি সিমুলেট' : 'Simulate Network Error';
+  String get simulateErrorToggle => isBn ? 'সেভ ত্রুটি সিমুলেট' : 'Simulate Save Error';
   String get offlineMode => isBn ? 'অফলাইন মোড (ক্যাশেড ডাটা)' : 'Offline Mode (Cached Data)';
-  String get backToOnline => isBn ? 'অনলাইন সার্ভারের ডাটা' : 'Online Server Data';
-  String get totalNotices => isBn ? 'মোট নোটিশ' : 'Total Notices';
-  String get unreadCount => isBn ? 'টি অপঠিত' : 'unread';
   String get clearFilters => isBn ? 'ফিল্টার রিসেট' : 'Reset Filters';
+  String get swipeToMarkRead => isBn ? 'পঠিত হিসেবে চিহ্নিত হয়েছে' : 'Marked as read';
+  String get swipeToMarkUnread => isBn ? 'অপঠিত হিসেবে চিহ্নিত হয়েছে' : 'Marked as unread';
+  String get undo => isBn ? 'পূর্বাবস্থায় ফেরত' : 'Undo';
 
   String formatUnread(int count) {
     if (isBn) {
