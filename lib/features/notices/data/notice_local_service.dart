@@ -27,6 +27,11 @@ class NoticeLocalService {
     await prefs.setStringList(_readNoticeIdsKey, set.toList());
   }
 
+  Future<void> saveReadStatusSet(Set<String> readIds) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_readNoticeIdsKey, readIds.toList());
+  }
+
   Future<Set<String>> getPinnedNoticeIds() async {
     final prefs = await SharedPreferences.getInstance();
     final list = prefs.getStringList(_pinnedNoticeIdsKey) ?? [];

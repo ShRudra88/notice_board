@@ -27,6 +27,11 @@ class NoticeBoardApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    const primaryTeal = Color(0xFF0891B2);
+    const lightBg = Color(0xFFE6F6FA);
+    const darkBg = Color(0xFF0F2530);
+    const errorRed = Color(0xFFE5484D);
+
     return MaterialApp.router(
       title: 'NoticeBoard',
       debugShowCheckedModeBanner: false,
@@ -34,11 +39,12 @@ class NoticeBoardApp extends StatelessWidget {
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF0052CC),
+          seedColor: primaryTeal,
           brightness: Brightness.light,
-          primary: const Color(0xFF0052CC),
+          primary: primaryTeal,
           surface: const Color(0xFFF8F9FA),
-          surfaceContainerHighest: const Color(0xFFE9ECEF),
+          surfaceContainerHighest: lightBg,
+          error: errorRed,
         ),
         scaffoldBackgroundColor: const Color(0xFFF4F6F8),
         cardTheme: CardThemeData(
@@ -52,11 +58,13 @@ class NoticeBoardApp extends StatelessWidget {
       darkTheme: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF4C9AFF),
+          seedColor: primaryTeal,
           brightness: Brightness.dark,
-          surface: const Color(0xFF121212),
+          surface: darkBg,
+          surfaceContainerHighest: const Color(0xFF1E3847),
+          error: errorRed,
         ),
-        scaffoldBackgroundColor: const Color(0xFF121212),
+        scaffoldBackgroundColor: darkBg,
         cardTheme: CardThemeData(
           elevation: 0,
           shape: RoundedRectangleBorder(
