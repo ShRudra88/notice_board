@@ -24,7 +24,12 @@ class DioMockAdapter {
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
-          await Future.delayed(simulatedDelay);
+          if (simulatedDelay > Duration.zero) {
+            await Future.delayed(simulatedDelay);
+          }
+
+          // Normalize path in case options.path contains full URL domain
+          final path = Uri.parse(options.path).path;
 
           // If single-shot debug failure is enabled
           if (shouldFailNextRequest) {
@@ -42,8 +47,6 @@ class DioMockAdapter {
               ),
             );
           }
-
-          final path = options.path;
 
           // GET /notices or GET /notices?filter=unread
           if (path.startsWith('/notices') && options.method == 'GET') {
