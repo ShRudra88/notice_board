@@ -11,15 +11,15 @@ class DioMockAdapter {
   /// Debug switch to simulate a single-shot network/server failure for testing
   bool shouldFailNextRequest = false;
 
-  /// Persistent delay simulation (default 1.2 seconds for skeleton loading visibility)
-  Duration simulatedDelay = const Duration(milliseconds: 1200);
+  /// Persistent delay simulation (5 seconds as specified in Assessment Brief)
+  Duration simulatedDelay = const Duration(seconds: 5);
 
   DioMockAdapter() : dio = Dio() {
     _serverNotices = getMockNotices();
 
     dio.options.baseUrl = 'https://api.campusnoticeboard.edu';
-    dio.options.connectTimeout = const Duration(seconds: 5);
-    dio.options.receiveTimeout = const Duration(seconds: 5);
+    dio.options.connectTimeout = const Duration(seconds: 10);
+    dio.options.receiveTimeout = const Duration(seconds: 10);
 
     dio.interceptors.add(
       InterceptorsWrapper(
