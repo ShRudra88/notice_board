@@ -43,6 +43,12 @@ class LocaleFormatter {
     final difference = reference.difference(dateTime);
     final lang = locale.languageCode;
 
+    if (difference.isNegative) {
+      final day = formatNumber(dateTime.day, lang);
+      final month = formatNumber(dateTime.month, lang);
+      final year = formatNumber(dateTime.year, lang);
+      return '$day/$month/$year';
+    }
     if (difference.inMinutes < 1) {
       return 'time_just_now'.tr();
     }

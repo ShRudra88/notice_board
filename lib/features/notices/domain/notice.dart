@@ -10,11 +10,12 @@ DateTime _parsePublishedAt(dynamic raw) {
     if (raw.contains('T')) {
       return DateTime.parse(raw);
     }
-    // Supports "HH:mm:ss" time-only strings from the assessment brief starter JSON
+    // Supports "HH:mm:ss" time-only strings from the assessment brief starter JSON.
+    // If that time is still ahead of the current clock today, treat it as yesterday.
     final now = DateTime.now();
     final parts = raw.split(':');
     if (parts.length >= 2) {
-      return DateTime(
+      var parsed = DateTime(
         now.year,
         now.month,
         now.day,
@@ -22,6 +23,10 @@ DateTime _parsePublishedAt(dynamic raw) {
         int.tryParse(parts[1]) ?? 0,
         parts.length > 2 ? (int.tryParse(parts[2].split('.')[0]) ?? 0) : 0,
       );
+      if (parsed.isAfter(now)) {
+        parsed = parsed.subtract(const Duration(days: 1));
+      }
+      return parsed;
     }
   }
   return DateTime.now();

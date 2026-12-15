@@ -162,126 +162,148 @@ class NoticeCard extends ConsumerWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Header Row: Category Chip, Pin Badge, Unread Indicator & Time
-                          Row(
-                            children: [
-                              Container(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: spacing.sm + spacing.xxs / 2,
-                                  vertical: spacing.xxs,
+                          // Header: Category Chip, Pin Badge, Unread Indicator & Time
+                          SizedBox(
+                            width: double.infinity,
+                            child: Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: spacing.sm,
+                              runSpacing: spacing.xs,
+                              children: [
+                                Wrap(
+                                  spacing: spacing.xs,
+                                  runSpacing: spacing.xxs,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Container(
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal:
+                                            spacing.sm + spacing.xxs / 2,
+                                        vertical: spacing.xxs,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: categoryColor.withAlpha(25),
+                                        borderRadius: BorderRadius.circular(
+                                          spacing.radiusPill,
+                                        ),
+                                        border: Border.all(
+                                          color: categoryColor.withAlpha(60),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            category.icon,
+                                            size: 14,
+                                            color: categoryColor,
+                                          ),
+                                          SizedBox(width: spacing.xs),
+                                          Text(
+                                            category.localizedLabel,
+                                            style: theme.textTheme.labelSmall
+                                                ?.copyWith(
+                                              color: categoryColor,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (notice.isPinned)
+                                      Container(
+                                        padding: EdgeInsets.symmetric(
+                                          horizontal: spacing.sm,
+                                          vertical: spacing.xxs,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color:
+                                              semantic.pinAccent.withAlpha(32),
+                                          borderRadius: BorderRadius.circular(
+                                            spacing.radiusPill,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              Icons.push_pin_rounded,
+                                              size: 13,
+                                              color: semantic.pinAccent,
+                                            ),
+                                            SizedBox(width: spacing.xxs),
+                                            Text(
+                                              'pinned_badge'.tr(),
+                                              style: theme.textTheme.labelSmall
+                                                  ?.copyWith(
+                                                fontWeight: FontWeight.bold,
+                                                color: semantic.pinAccent,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                  ],
                                 ),
-                                decoration: BoxDecoration(
-                                  color: categoryColor.withAlpha(25),
-                                  borderRadius:
-                                      BorderRadius.circular(spacing.radiusPill),
-                                  border: Border.all(
-                                    color: categoryColor.withAlpha(60),
-                                  ),
-                                ),
-                                child: Row(
+                                // Unread indicator (obvious without color alone: dot + text badge) & time
+                                Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Icon(
-                                      category.icon,
-                                      size: 14,
-                                      color: categoryColor,
-                                    ),
-                                    SizedBox(width: spacing.xs),
+                                    if (!notice.isRead) ...[
+                                      Container(
+                                        padding: EdgeInsets.symmetric(
+                                          horizontal: spacing.sm,
+                                          vertical: spacing.xxs / 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color:
+                                              colorScheme.primary.withAlpha(28),
+                                          borderRadius: BorderRadius.circular(
+                                            spacing.radiusSm,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Container(
+                                              width: 7,
+                                              height: 7,
+                                              decoration: BoxDecoration(
+                                                color: colorScheme.primary,
+                                                shape: BoxShape.circle,
+                                              ),
+                                            ),
+                                            SizedBox(width: spacing.xxs),
+                                            Text(
+                                              'new_badge'.tr(),
+                                              style: theme.textTheme.labelSmall
+                                                  ?.copyWith(
+                                                fontWeight: FontWeight.w800,
+                                                color: colorScheme.primary,
+                                                letterSpacing: 0.3,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      SizedBox(width: spacing.xs),
+                                    ],
                                     Text(
-                                      category.localizedLabel,
+                                      timeStr,
                                       style:
-                                          theme.textTheme.labelSmall?.copyWith(
-                                        color: categoryColor,
-                                        fontWeight: FontWeight.bold,
+                                          theme.textTheme.bodySmall?.copyWith(
+                                        color: colorScheme.onSurface
+                                            .withAlpha(155),
+                                        fontWeight: notice.isRead
+                                            ? FontWeight.normal
+                                            : FontWeight.w600,
                                       ),
                                     ),
                                   ],
                                 ),
-                              ),
-                              if (notice.isPinned) ...[
-                                SizedBox(width: spacing.sm),
-                                Container(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: spacing.sm,
-                                    vertical: spacing.xxs,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: semantic.pinAccent.withAlpha(32),
-                                    borderRadius: BorderRadius.circular(
-                                      spacing.radiusPill,
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.push_pin_rounded,
-                                        size: 13,
-                                        color: semantic.pinAccent,
-                                      ),
-                                      SizedBox(width: spacing.xxs),
-                                      Text(
-                                        'pinned_badge'.tr(),
-                                        style: theme.textTheme.labelSmall
-                                            ?.copyWith(
-                                          fontWeight: FontWeight.bold,
-                                          color: semantic.pinAccent,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
                               ],
-                              const Spacer(),
-                              // Unread indicator (obvious without color alone: dot + text badge)
-                              if (!notice.isRead) ...[
-                                Container(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: spacing.sm,
-                                    vertical: spacing.xxs / 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: colorScheme.primary.withAlpha(28),
-                                    borderRadius: BorderRadius.circular(
-                                      spacing.radiusSm,
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Container(
-                                        width: 7,
-                                        height: 7,
-                                        decoration: BoxDecoration(
-                                          color: colorScheme.primary,
-                                          shape: BoxShape.circle,
-                                        ),
-                                      ),
-                                      SizedBox(width: spacing.xxs),
-                                      Text(
-                                        'new_badge'.tr(),
-                                        style: theme.textTheme.labelSmall
-                                            ?.copyWith(
-                                          fontWeight: FontWeight.w800,
-                                          color: colorScheme.primary,
-                                          letterSpacing: 0.3,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                SizedBox(width: spacing.sm),
-                              ],
-                              Text(
-                                timeStr,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: colorScheme.onSurface.withAlpha(155),
-                                  fontWeight: notice.isRead
-                                      ? FontWeight.normal
-                                      : FontWeight.w600,
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
 
                           SizedBox(height: spacing.md),
@@ -434,60 +456,64 @@ class NoticeCard extends ConsumerWidget {
                                   ),
                                 ],
                                 SizedBox(height: spacing.md),
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.end,
-                                  children: [
-                                    TextButton.icon(
-                                      onPressed: () {
-                                        final notifier = ref.read(
-                                          noticeListProvider.notifier,
-                                        );
-                                        if (notice.isRead) {
-                                          notifier.markAsUnread(notice.id);
-                                        } else {
-                                          notifier.markAsRead(notice.id);
-                                        }
-                                      },
-                                      icon: Icon(
-                                        notice.isRead
-                                            ? Icons.mark_email_unread_outlined
-                                            : Icons.mark_email_read_outlined,
-                                        size: 18,
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: Wrap(
+                                    alignment: WrapAlignment.end,
+                                    spacing: spacing.sm,
+                                    runSpacing: spacing.xxs,
+                                    children: [
+                                      TextButton.icon(
+                                        onPressed: () {
+                                          final notifier = ref.read(
+                                            noticeListProvider.notifier,
+                                          );
+                                          if (notice.isRead) {
+                                            notifier.markAsUnread(notice.id);
+                                          } else {
+                                            notifier.markAsRead(notice.id);
+                                          }
+                                        },
+                                        icon: Icon(
+                                          notice.isRead
+                                              ? Icons.mark_email_unread_outlined
+                                              : Icons.mark_email_read_outlined,
+                                          size: 18,
+                                        ),
+                                        label: Text(
+                                          notice.isRead
+                                              ? 'mark_as_unread'.tr()
+                                              : 'mark_as_read'.tr(),
+                                        ),
                                       ),
-                                      label: Text(
-                                        notice.isRead
-                                            ? 'mark_as_unread'.tr()
-                                            : 'mark_as_read'.tr(),
-                                      ),
-                                    ),
-                                    SizedBox(width: spacing.sm),
-                                    TextButton.icon(
-                                      onPressed: () {
-                                        ref
-                                            .read(noticeListProvider.notifier)
-                                            .togglePin(notice.id);
-                                      },
-                                      icon: Icon(
-                                        notice.isPinned
-                                            ? Icons.push_pin_outlined
-                                            : Icons.push_pin_rounded,
-                                        size: 18,
-                                        color: notice.isPinned
-                                            ? semantic.pinAccent
-                                            : null,
-                                      ),
-                                      label: Text(
-                                        notice.isPinned
-                                            ? 'unpin'.tr()
-                                            : 'pin'.tr(),
-                                        style: TextStyle(
+                                      TextButton.icon(
+                                        onPressed: () {
+                                          ref
+                                              .read(noticeListProvider.notifier)
+                                              .togglePin(notice.id);
+                                        },
+                                        icon: Icon(
+                                          notice.isPinned
+                                              ? Icons.push_pin_outlined
+                                              : Icons.push_pin_rounded,
+                                          size: 18,
                                           color: notice.isPinned
                                               ? semantic.pinAccent
                                               : null,
                                         ),
+                                        label: Text(
+                                          notice.isPinned
+                                              ? 'unpin'.tr()
+                                              : 'pin'.tr(),
+                                          style: TextStyle(
+                                            color: notice.isPinned
+                                                ? semantic.pinAccent
+                                                : null,
+                                          ),
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ],
                             ),

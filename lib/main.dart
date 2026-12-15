@@ -21,18 +21,35 @@ Future<void> main() async {
   );
 }
 
-final _router = GoRouter(
-  initialLocation: '/',
-  routes: [
-    GoRoute(
-      path: '/',
-      builder: (context, state) => const NoticeListScreen(),
-    ),
-  ],
-);
-
-class NoticeBoardApp extends StatelessWidget {
+class NoticeBoardApp extends StatefulWidget {
   const NoticeBoardApp({super.key});
+
+  @override
+  State<NoticeBoardApp> createState() => _NoticeBoardAppState();
+}
+
+class _NoticeBoardAppState extends State<NoticeBoardApp> {
+  late final GoRouter _router;
+
+  @override
+  void initState() {
+    super.initState();
+    _router = GoRouter(
+      initialLocation: '/',
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (context, state) => const NoticeListScreen(),
+        ),
+      ],
+    );
+  }
+
+  @override
+  void dispose() {
+    _router.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {

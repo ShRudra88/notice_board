@@ -75,6 +75,7 @@ class NoticeListScreen extends ConsumerWidget {
             Flexible(
               child: Text(
                 'app_title'.tr(),
+                maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.bold,
@@ -84,20 +85,26 @@ class NoticeListScreen extends ConsumerWidget {
             ),
             if (unreadCount > 0) ...[
               SizedBox(width: spacing.sm),
-              Container(
-                padding: EdgeInsets.symmetric(
-                  horizontal: spacing.sm,
-                  vertical: spacing.xxs,
-                ),
-                decoration: BoxDecoration(
-                  color: colorScheme.primary,
-                  borderRadius: BorderRadius.circular(spacing.radiusPill),
-                ),
-                child: Text(
-                  LocaleFormatter.formatUnreadCount(unreadCount, locale),
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: colorScheme.onPrimary,
-                    fontWeight: FontWeight.bold,
+              Semantics(
+                label: LocaleFormatter.formatUnreadCount(unreadCount, locale),
+                child: Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: spacing.sm,
+                    vertical: spacing.xxs / 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colorScheme.primary,
+                    borderRadius: BorderRadius.circular(spacing.radiusPill),
+                  ),
+                  child: Text(
+                    LocaleFormatter.formatNumber(
+                      unreadCount,
+                      locale.languageCode,
+                    ),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colorScheme.onPrimary,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ),
@@ -107,6 +114,11 @@ class NoticeListScreen extends ConsumerWidget {
         actions: [
           if (unreadCount > 0)
             TextButton(
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.symmetric(horizontal: spacing.sm),
+                minimumSize: const Size(0, 40),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
               onPressed: () {
                 ref.read(noticeListProvider.notifier).markAllAsRead();
               },
@@ -227,11 +239,15 @@ class NoticeListScreen extends ConsumerWidget {
         children: [
           Icon(icon, size: 18, color: iconColor),
           SizedBox(width: spacing.sm),
-          Text(
-            title,
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.bold,
-              letterSpacing: 0.2,
+          Flexible(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.bold,
+                letterSpacing: 0.2,
+              ),
             ),
           ),
           SizedBox(width: spacing.xs),
