@@ -107,15 +107,7 @@ class _NoticeCardState extends ConsumerState<NoticeCard> {
         decoration: BoxDecoration(
           color: notice.isRead ? theme.cardColor : unreadBgColor,
           borderRadius: BorderRadius.circular(16),
-          border: Border(
-            left: BorderSide(
-              color: notice.isRead ? category.color.withAlpha(100) : primaryTeal,
-              width: notice.isRead ? 3.0 : 5.0,
-            ),
-            top: BorderSide(color: theme.dividerColor.withAlpha(40)),
-            right: BorderSide(color: theme.dividerColor.withAlpha(40)),
-            bottom: BorderSide(color: theme.dividerColor.withAlpha(40)),
-          ),
+          border: Border.all(color: theme.dividerColor.withAlpha(40)),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withAlpha(notice.isRead ? 6 : 14),
@@ -126,13 +118,24 @@ class _NoticeCardState extends ConsumerState<NoticeCard> {
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(16),
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: _handleTap,
-              splashColor: primaryTeal.withAlpha(25),
-              highlightColor: primaryTeal.withAlpha(12),
-              child: Padding(
+          child: Stack(
+            children: [
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                child: Container(
+                  width: notice.isRead ? 3.0 : 5.0,
+                  color: notice.isRead ? category.color.withAlpha(100) : primaryTeal,
+                ),
+              ),
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: _handleTap,
+                  splashColor: primaryTeal.withAlpha(25),
+                  highlightColor: primaryTeal.withAlpha(12),
+                  child: Padding(
                 padding: const EdgeInsets.all(16.0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -434,8 +437,10 @@ class _NoticeCardState extends ConsumerState<NoticeCard> {
               ),
             ),
           ),
-        ),
+        ],
       ),
-    );
+    ),
+  ),
+);
   }
 }
