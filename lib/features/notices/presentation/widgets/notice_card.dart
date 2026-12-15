@@ -1,12 +1,13 @@
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../../core/localization/app_localizations.dart';
-import '../../../../core/localization/locale_provider.dart';
+import '../../../../core/localization/locale_formatter.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../domain/notice.dart';
 import '../../domain/notice_category.dart';
 import '../providers/notice_providers.dart';
 
-class NoticeCard extends ConsumerStatefulWidget {
+class NoticeCard extends ConsumerWidget {
   final Notice notice;
 
   const NoticeCard({
@@ -14,433 +15,508 @@ class NoticeCard extends ConsumerStatefulWidget {
     required this.notice,
   });
 
-  @override
-  ConsumerState<NoticeCard> createState() => _NoticeCardState();
-}
+  void _handleTap(WidgetRef ref) {
+    ref.read(expandedNoticesProvider.notifier).toggle(notice.id);
 
-class _NoticeCardState extends ConsumerState<NoticeCard> {
-  bool _isExpanded = false;
-
-  void _handleTap() {
-    setState(() {
-      _isExpanded = !_isExpanded;
-    });
-
-    if (!widget.notice.isRead) {
-      ref.read(noticeListProvider.notifier).markAsRead(widget.notice.id);
+    if (!notice.isRead) {
+      ref.read(noticeListProvider.notifier).markAsRead(notice.id);
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    final language = ref.watch(languageProvider);
-    final strings = ref.watch(appStringsProvider);
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final notice = widget.notice;
+    final colorScheme = theme.colorScheme;
+    final spacing = context.spacing;
+    final semantic = context.semanticColors;
+    final locale = context.locale;
+    final lang = locale.languageCode;
+
+    final isExpanded = ref.watch(
+      expandedNoticesProvider.select((ids) => ids.contains(notice.id)),
+    );
+
     final category = notice.category;
+    final categoryColor = category.colorOf(context);
+    final title = notice.localizedTitle(lang);
+    final body = notice.localizedBody(lang);
+    final author = notice.localizedAuthor(lang);
+    final timeStr = LocaleFormatter.formatRelativeTime(
+      notice.publishedAt,
+      locale,
+    );
 
-    final title = notice.title(language);
-    final body = notice.body(language);
-    final author = notice.author(language);
-    final timeStr = strings.formatTime(notice.publishedAt);
-
-    final primaryTeal = const Color(0xFF0891B2);
-    final unreadBgColor = theme.brightness == Brightness.light
-        ? const Color(0xFFE6F6FA)
-        : const Color(0xFF0F2530);
+    final cardBackground =
+        notice.isRead ? semantic.readSurface : semantic.unreadSurface;
+    final contentOpacity = notice.isRead && !isExpanded ? 0.72 : 1.0;
 
     return Dismissible(
       key: ValueKey('dismiss_${notice.id}'),
       direction: DismissDirection.horizontal,
-      confirmDismiss: (direction) async {
+      confirmDismiss: (_) async {
         final wasRead = notice.isRead;
+        final notifier = ref.read(noticeListProvider.notifier);
+
         if (wasRead) {
-          ref.read(noticeListProvider.notifier).markAsUnread(notice.id);
+          notifier.markAsUnread(notice.id);
         } else {
-          ref.read(noticeListProvider.notifier).markAsRead(notice.id);
+          notifier.markAsRead(notice.id);
         }
 
-        ScaffoldMessenger.of(context).showSnackBar(
+        final messenger = ScaffoldMessenger.of(context);
+        messenger.hideCurrentSnackBar();
+        messenger.showSnackBar(
           SnackBar(
+            backgroundColor: semantic.snackbarSurface,
             content: Text(
-              wasRead ? strings.swipeToMarkUnread : strings.swipeToMarkRead,
+              wasRead ? 'marked_as_unread'.tr() : 'marked_as_read'.tr(),
             ),
             duration: const Duration(seconds: 3),
             action: SnackBarAction(
-              label: strings.undo,
-              textColor: primaryTeal,
+              label: 'undo'.tr(),
+              textColor: semantic.snackbarAction,
               onPressed: () {
                 if (wasRead) {
-                  ref.read(noticeListProvider.notifier).markAsRead(notice.id);
+                  notifier.markAsRead(notice.id, isUndo: true);
                 } else {
-                  ref.read(noticeListProvider.notifier).markAsUnread(notice.id);
+                  notifier.markAsUnread(notice.id, isUndo: true);
                 }
               },
             ),
           ),
         );
 
-        return false; // Don't remove card from tree
+        return false;
       },
       background: Container(
         alignment: Alignment.centerLeft,
-        padding: const EdgeInsets.only(left: 20),
-        color: primaryTeal.withAlpha(50),
+        padding: EdgeInsets.only(left: spacing.xl),
+        color: colorScheme.primary.withAlpha(35),
         child: Icon(
-          notice.isRead ? Icons.mark_email_unread_rounded : Icons.mark_email_read_rounded,
-          color: primaryTeal,
+          notice.isRead
+              ? Icons.mark_email_unread_rounded
+              : Icons.mark_email_read_rounded,
+          color: colorScheme.primary,
         ),
       ),
       secondaryBackground: Container(
         alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 20),
-        color: primaryTeal.withAlpha(50),
+        padding: EdgeInsets.only(right: spacing.xl),
+        color: colorScheme.primary.withAlpha(35),
         child: Icon(
-          notice.isRead ? Icons.mark_email_unread_rounded : Icons.mark_email_read_rounded,
-          color: primaryTeal,
+          notice.isRead
+              ? Icons.mark_email_unread_rounded
+              : Icons.mark_email_read_rounded,
+          color: colorScheme.primary,
         ),
       ),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeInOut,
-        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        decoration: BoxDecoration(
-          color: notice.isRead ? theme.cardColor : unreadBgColor,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: theme.dividerColor.withAlpha(40)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withAlpha(notice.isRead ? 6 : 14),
-              blurRadius: _isExpanded ? 10 : 4,
-              offset: const Offset(0, 2),
+      child: AnimatedOpacity(
+        duration: const Duration(milliseconds: 220),
+        opacity: contentOpacity,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeInOut,
+          margin: EdgeInsets.symmetric(
+            horizontal: spacing.lg,
+            vertical: spacing.xs,
+          ),
+          decoration: BoxDecoration(
+            color: cardBackground,
+            borderRadius: BorderRadius.circular(spacing.radiusLg),
+            border: Border.all(
+              color: notice.isRead
+                  ? theme.dividerColor
+                  : colorScheme.primary.withAlpha(80),
             ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(16),
-          child: Stack(
-            children: [
-              Positioned(
-                left: 0,
-                top: 0,
-                bottom: 0,
-                child: Container(
-                  width: notice.isRead ? 3.0 : 5.0,
-                  color: notice.isRead ? category.color.withAlpha(100) : primaryTeal,
-                ),
+            boxShadow: [
+              BoxShadow(
+                color: colorScheme.onSurface.withAlpha(notice.isRead ? 6 : 16),
+                blurRadius: isExpanded ? 10 : 4,
+                offset: const Offset(0, 2),
               ),
-              Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: _handleTap,
-                  splashColor: primaryTeal.withAlpha(25),
-                  highlightColor: primaryTeal.withAlpha(12),
-                  child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Header Row: Category Chip, Pin Icon, Unread Indicator & Time
-                    Row(
-                      children: [
-                        // Category Chip
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: category.color.withAlpha(25),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: category.color.withAlpha(60)),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(spacing.radiusLg),
+            child: Stack(
+              children: [
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  child: Container(
+                    width: notice.isRead ? 3.0 : 5.0,
+                    color: notice.isRead
+                        ? categoryColor.withAlpha(90)
+                        : colorScheme.primary,
+                  ),
+                ),
+                Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: () => _handleTap(ref),
+                    splashColor: colorScheme.primary.withAlpha(25),
+                    highlightColor: colorScheme.primary.withAlpha(12),
+                    child: Padding(
+                      padding: EdgeInsets.all(spacing.lg),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // Header Row: Category Chip, Pin Badge, Unread Indicator & Time
+                          Row(
                             children: [
-                              Icon(category.icon, size: 14, color: category.color),
-                              const SizedBox(width: 5),
-                              Text(
-                                language == AppLanguage.bn ? category.labelBn : category.labelEn,
-                                style: TextStyle(
-                                  color: category.color,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
+                              Container(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: spacing.sm + spacing.xxs / 2,
+                                  vertical: spacing.xxs,
                                 ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-
-                        // Pinned Indicator Badge
-                        if (notice.isPinned)
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: Colors.amber.withAlpha(35),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.push_pin_rounded, size: 13, color: Colors.amber),
-                                SizedBox(width: 3),
-                                Text(
-                                  'Pinned',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.amber,
+                                decoration: BoxDecoration(
+                                  color: categoryColor.withAlpha(25),
+                                  borderRadius:
+                                      BorderRadius.circular(spacing.radiusPill),
+                                  border: Border.all(
+                                    color: categoryColor.withAlpha(60),
                                   ),
                                 ),
-                              ],
-                            ),
-                          ),
-
-                        const Spacer(),
-
-                        // Unread Status Indicator (Obvious without color alone: Badge Icon + Glowing Dot)
-                        if (!notice.isRead) ...[
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: primaryTeal.withAlpha(25),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      category.icon,
+                                      size: 14,
+                                      color: categoryColor,
+                                    ),
+                                    SizedBox(width: spacing.xs),
+                                    Text(
+                                      category.localizedLabel,
+                                      style:
+                                          theme.textTheme.labelSmall?.copyWith(
+                                        color: categoryColor,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (notice.isPinned) ...[
+                                SizedBox(width: spacing.sm),
                                 Container(
-                                  width: 7,
-                                  height: 7,
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: spacing.sm,
+                                    vertical: spacing.xxs,
+                                  ),
                                   decoration: BoxDecoration(
-                                    color: primaryTeal,
-                                    shape: BoxShape.circle,
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: primaryTeal.withAlpha(180),
-                                        blurRadius: 4,
-                                        spreadRadius: 1,
+                                    color: semantic.pinAccent.withAlpha(32),
+                                    borderRadius: BorderRadius.circular(
+                                      spacing.radiusPill,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.push_pin_rounded,
+                                        size: 13,
+                                        color: semantic.pinAccent,
+                                      ),
+                                      SizedBox(width: spacing.xxs),
+                                      Text(
+                                        'pinned_badge'.tr(),
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                          fontWeight: FontWeight.bold,
+                                          color: semantic.pinAccent,
+                                        ),
                                       ),
                                     ],
                                   ),
                                 ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  'NEW',
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w900,
-                                    color: primaryTeal,
-                                    letterSpacing: 0.5,
+                              ],
+                              const Spacer(),
+                              // Unread indicator (obvious without color alone: dot + text badge)
+                              if (!notice.isRead) ...[
+                                Container(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: spacing.sm,
+                                    vertical: spacing.xxs / 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: colorScheme.primary.withAlpha(28),
+                                    borderRadius: BorderRadius.circular(
+                                      spacing.radiusSm,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Container(
+                                        width: 7,
+                                        height: 7,
+                                        decoration: BoxDecoration(
+                                          color: colorScheme.primary,
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                      SizedBox(width: spacing.xxs),
+                                      Text(
+                                        'new_badge'.tr(),
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                          fontWeight: FontWeight.w800,
+                                          color: colorScheme.primary,
+                                          letterSpacing: 0.3,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
+                                SizedBox(width: spacing.sm),
                               ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                        ],
-
-                        // Relative Time
-                        Text(
-                          timeStr,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.textTheme.bodySmall?.color?.withAlpha(160),
-                            fontWeight: notice.isRead ? FontWeight.normal : FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-
-                    const SizedBox(height: 12),
-
-                    // Notice Title
-                    Text(
-                      title,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: notice.isRead ? FontWeight.w600 : FontWeight.bold,
-                        fontSize: 16,
-                        height: 1.3,
-                        color: notice.isRead
-                            ? theme.textTheme.titleMedium?.color
-                            : (theme.brightness == Brightness.light ? const Color(0xFF0F2530) : Colors.white),
-                      ),
-                    ),
-
-                    const SizedBox(height: 8),
-
-                    // Content: Short snippet when collapsed vs full text when expanded
-                    AnimatedCrossFade(
-                      firstChild: Text(
-                        body,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.textTheme.bodyMedium?.color?.withAlpha(200),
-                          height: 1.4,
-                        ),
-                      ),
-                      secondChild: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const SizedBox(height: 4),
-                          Text(
-                            body,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              height: 1.5,
-                              fontSize: 14.5,
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-
-                          // Divider
-                          Divider(color: theme.dividerColor.withAlpha(50)),
-                          const SizedBox(height: 8),
-
-                          // Author Info
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.account_circle_outlined,
-                                size: 18,
-                                color: theme.textTheme.bodySmall?.color?.withAlpha(180),
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  '${strings.postedBy}: $author',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    fontWeight: FontWeight.w500,
-                                  ),
+                              Text(
+                                timeStr,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colorScheme.onSurface.withAlpha(155),
+                                  fontWeight: notice.isRead
+                                      ? FontWeight.normal
+                                      : FontWeight.w600,
                                 ),
                               ),
                             ],
                           ),
 
-                          // Attachment Chip (Bonus requirement!)
-                          if (notice.attachmentName != null) ...[
-                            const SizedBox(height: 10),
-                            InkWell(
-                              onTap: () {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text('Downloading ${notice.attachmentName}...'),
-                                    duration: const Duration(seconds: 2),
+                          SizedBox(height: spacing.md),
+
+                          // Notice Title
+                          Text(
+                            title,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: notice.isRead
+                                  ? FontWeight.w500
+                                  : FontWeight.w700,
+                              color: notice.isRead
+                                  ? colorScheme.onSurface.withAlpha(190)
+                                  : colorScheme.onSurface,
+                            ),
+                          ),
+
+                          SizedBox(height: spacing.sm),
+
+                          // Collapsed snippet vs expanded full notice body
+                          AnimatedCrossFade(
+                            firstChild: Text(
+                              body,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: colorScheme.onSurface.withAlpha(185),
+                                height: 1.4,
+                              ),
+                            ),
+                            secondChild: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                SizedBox(height: spacing.xxs),
+                                Text(
+                                  body,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    height: 1.5,
                                   ),
-                                );
-                              },
-                              borderRadius: BorderRadius.circular(10),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                decoration: BoxDecoration(
-                                  color: primaryTeal.withAlpha(20),
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(color: primaryTeal.withAlpha(60)),
                                 ),
-                                child: Row(
+                                SizedBox(height: spacing.md),
+                                Divider(color: theme.dividerColor),
+                                SizedBox(height: spacing.sm),
+                                Row(
                                   children: [
-                                    Icon(Icons.attachment_rounded, color: primaryTeal, size: 20),
-                                    const SizedBox(width: 8),
+                                    Icon(
+                                      Icons.account_circle_outlined,
+                                      size: 18,
+                                      color:
+                                          colorScheme.onSurface.withAlpha(165),
+                                    ),
+                                    SizedBox(width: spacing.xs),
                                     Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                      child: Text(
+                                        'posted_by'.tr(
+                                          namedArgs: {'author': author},
+                                        ),
+                                        style:
+                                            theme.textTheme.bodySmall?.copyWith(
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                if (notice.hasAttachment) ...[
+                                  SizedBox(height: spacing.md),
+                                  InkWell(
+                                    onTap: () {
+                                      ScaffoldMessenger.of(context)
+                                        ..hideCurrentSnackBar()
+                                        ..showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                              'downloading_attachment'.tr(
+                                                namedArgs: {
+                                                  'name':
+                                                      notice.attachmentName!,
+                                                },
+                                              ),
+                                            ),
+                                            duration:
+                                                const Duration(seconds: 2),
+                                          ),
+                                        );
+                                    },
+                                    borderRadius: BorderRadius.circular(
+                                      spacing.radiusSm,
+                                    ),
+                                    child: Container(
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: spacing.md,
+                                        vertical: spacing.sm,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color:
+                                            colorScheme.primary.withAlpha(20),
+                                        borderRadius: BorderRadius.circular(
+                                          spacing.radiusSm,
+                                        ),
+                                        border: Border.all(
+                                          color:
+                                              colorScheme.primary.withAlpha(60),
+                                        ),
+                                      ),
+                                      child: Row(
                                         children: [
-                                          Text(
-                                            strings.attachment,
-                                            style: TextStyle(
-                                              fontSize: 10.5,
-                                              color: theme.textTheme.bodySmall?.color?.withAlpha(150),
+                                          Icon(
+                                            Icons.attachment_rounded,
+                                            color: colorScheme.primary,
+                                            size: 20,
+                                          ),
+                                          SizedBox(width: spacing.sm),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  'attachment'.tr(),
+                                                  style: theme
+                                                      .textTheme.labelSmall
+                                                      ?.copyWith(
+                                                    color: colorScheme.onSurface
+                                                        .withAlpha(150),
+                                                  ),
+                                                ),
+                                                Text(
+                                                  notice.attachmentName!,
+                                                  style: theme
+                                                      .textTheme.bodySmall
+                                                      ?.copyWith(
+                                                    fontWeight: FontWeight.bold,
+                                                    color: colorScheme.primary,
+                                                  ),
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
+                                              ],
                                             ),
                                           ),
-                                          Text(
-                                            notice.attachmentName!,
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.bold,
-                                              color: primaryTeal,
-                                            ),
-                                            overflow: TextOverflow.ellipsis,
+                                          Icon(
+                                            Icons.download_rounded,
+                                            color: colorScheme.primary,
+                                            size: 18,
                                           ),
                                         ],
                                       ),
                                     ),
-                                    Icon(Icons.download_rounded, color: primaryTeal, size: 18),
+                                  ),
+                                ],
+                                SizedBox(height: spacing.md),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.end,
+                                  children: [
+                                    TextButton.icon(
+                                      onPressed: () {
+                                        final notifier = ref.read(
+                                          noticeListProvider.notifier,
+                                        );
+                                        if (notice.isRead) {
+                                          notifier.markAsUnread(notice.id);
+                                        } else {
+                                          notifier.markAsRead(notice.id);
+                                        }
+                                      },
+                                      icon: Icon(
+                                        notice.isRead
+                                            ? Icons.mark_email_unread_outlined
+                                            : Icons.mark_email_read_outlined,
+                                        size: 18,
+                                      ),
+                                      label: Text(
+                                        notice.isRead
+                                            ? 'mark_as_unread'.tr()
+                                            : 'mark_as_read'.tr(),
+                                      ),
+                                    ),
+                                    SizedBox(width: spacing.sm),
+                                    TextButton.icon(
+                                      onPressed: () {
+                                        ref
+                                            .read(noticeListProvider.notifier)
+                                            .togglePin(notice.id);
+                                      },
+                                      icon: Icon(
+                                        notice.isPinned
+                                            ? Icons.push_pin_outlined
+                                            : Icons.push_pin_rounded,
+                                        size: 18,
+                                        color: notice.isPinned
+                                            ? semantic.pinAccent
+                                            : null,
+                                      ),
+                                      label: Text(
+                                        notice.isPinned
+                                            ? 'unpin'.tr()
+                                            : 'pin'.tr(),
+                                        style: TextStyle(
+                                          color: notice.isPinned
+                                              ? semantic.pinAccent
+                                              : null,
+                                        ),
+                                      ),
+                                    ),
                                   ],
                                 ),
-                              ),
+                              ],
                             ),
-                          ],
+                            crossFadeState: isExpanded
+                                ? CrossFadeState.showSecond
+                                : CrossFadeState.showFirst,
+                            duration: const Duration(milliseconds: 250),
+                          ),
 
-                          const SizedBox(height: 12),
-
-                          // Action Buttons Bar
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            children: [
-                              // Toggle Read / Unread
-                              TextButton.icon(
-                                onPressed: () {
-                                  if (notice.isRead) {
-                                    ref.read(noticeListProvider.notifier).markAsUnread(notice.id);
-                                  } else {
-                                    ref.read(noticeListProvider.notifier).markAsRead(notice.id);
-                                  }
-                                },
-                                icon: Icon(
-                                  notice.isRead
-                                      ? Icons.mark_email_unread_outlined
-                                      : Icons.mark_email_read_outlined,
-                                  size: 18,
-                                ),
-                                label: Text(
-                                  notice.isRead ? strings.markAsUnread : strings.markAsRead,
-                                  style: const TextStyle(fontSize: 13),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-
-                              // Pin / Unpin
-                              TextButton.icon(
-                                onPressed: () {
-                                  ref.read(noticeListProvider.notifier).togglePin(notice.id);
-                                },
-                                icon: Icon(
-                                  notice.isPinned ? Icons.push_pin_outlined : Icons.push_pin_rounded,
-                                  size: 18,
-                                  color: notice.isPinned ? Colors.amber[800] : null,
-                                ),
-                                label: Text(
-                                  notice.isPinned ? strings.unpin : strings.pin,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: notice.isPinned ? Colors.amber[800] : null,
-                                  ),
-                                ),
-                              ),
-                            ],
+                          SizedBox(height: spacing.xxs),
+                          Center(
+                            child: Icon(
+                              isExpanded
+                                  ? Icons.keyboard_arrow_up_rounded
+                                  : Icons.keyboard_arrow_down_rounded,
+                              size: 20,
+                              color: colorScheme.onSurface.withAlpha(110),
+                            ),
                           ),
                         ],
                       ),
-                      crossFadeState: _isExpanded ? CrossFadeState.showSecond : CrossFadeState.showFirst,
-                      duration: const Duration(milliseconds: 250),
                     ),
-
-                    const SizedBox(height: 4),
-
-                    // Expand / Collapse Chevron
-                    Center(
-                      child: Icon(
-                        _isExpanded ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
-                        size: 20,
-                        color: theme.hintColor.withAlpha(120),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
-        ],
+        ),
       ),
-    ),
-  ),
-);
+    );
   }
 }

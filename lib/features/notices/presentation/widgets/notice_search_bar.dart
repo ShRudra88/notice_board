@@ -1,7 +1,7 @@
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../../core/localization/app_localizations.dart';
-import '../../../../core/localization/locale_provider.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../providers/notice_providers.dart';
 
 class NoticeSearchBar extends ConsumerStatefulWidget {
@@ -28,14 +28,25 @@ class _NoticeSearchBarState extends ConsumerState<NoticeSearchBar> {
 
   @override
   Widget build(BuildContext context) {
-    final language = ref.watch(languageProvider);
-    final strings = ref.watch(appStringsProvider);
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final spacing = context.spacing;
+    final semantic = context.semanticColors;
+
     final debugFailActive = ref.watch(debugFailSwitchProvider);
-    final primaryTeal = const Color(0xFF0891B2);
+    final searchQuery = ref.watch(
+      noticeFilterProvider.select((state) => state.searchQuery),
+    );
+
+    if (searchQuery.isEmpty && _controller.text.isNotEmpty) {
+      _controller.clear();
+    }
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: EdgeInsets.symmetric(
+        horizontal: spacing.lg,
+        vertical: spacing.sm,
+      ),
       child: Row(
         children: [
           // Search Input Field
@@ -43,95 +54,102 @@ class _NoticeSearchBarState extends ConsumerState<NoticeSearchBar> {
             child: Container(
               height: 48,
               decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerHighest.withAlpha(120),
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(
-                  color: theme.dividerColor.withAlpha(60),
-                ),
+                color: colorScheme.surfaceContainerHighest.withAlpha(120),
+                borderRadius: BorderRadius.circular(spacing.radiusPill),
+                border: Border.all(color: theme.dividerColor),
               ),
               child: TextField(
                 controller: _controller,
                 onChanged: (value) {
-                  ref.read(filterStateProvider.notifier).setSearchQuery(value);
+                  ref.read(noticeFilterProvider.notifier).setSearchQuery(value);
                 },
                 decoration: InputDecoration(
-                  hintText: strings.searchPlaceholder,
-                  hintStyle: TextStyle(
-                    fontSize: 14,
-                    color: theme.hintColor.withAlpha(160),
+                  hintText: 'search_placeholder'.tr(),
+                  hintStyle: theme.textTheme.bodyMedium?.copyWith(
+                    color: colorScheme.onSurface.withAlpha(140),
                   ),
                   prefixIcon: Icon(
                     Icons.search_rounded,
-                    color: primaryTeal,
+                    color: colorScheme.primary,
                   ),
-                  suffixIcon: _controller.text.isNotEmpty
+                  suffixIcon: searchQuery.isNotEmpty
                       ? IconButton(
                           icon: const Icon(Icons.clear_rounded, size: 18),
                           onPressed: () {
                             _controller.clear();
-                            ref.read(filterStateProvider.notifier).setSearchQuery('');
+                            ref
+                                .read(noticeFilterProvider.notifier)
+                                .setSearchQuery('');
                           },
                         )
                       : null,
                   border: InputBorder.none,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                  contentPadding: EdgeInsets.symmetric(vertical: spacing.md),
                 ),
               ),
             ),
           ),
-          const SizedBox(width: 8),
+          SizedBox(width: spacing.sm),
 
-          // Language Switcher (EN / BN)
-          Material(
-            color: Colors.transparent,
-            borderRadius: BorderRadius.circular(24),
-            child: InkWell(
-              onTap: () {
-                ref.read(languageProvider.notifier).toggleLanguage();
-              },
-              borderRadius: BorderRadius.circular(24),
-              child: Container(
-                height: 48,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                decoration: BoxDecoration(
-                  color: primaryTeal.withAlpha(20),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: primaryTeal.withAlpha(80),
+          // Language Switcher (EN / BN) via EasyLocalization
+          Tooltip(
+            message: 'language_toggle_tooltip'.tr(),
+            child: Material(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(spacing.radiusPill),
+              child: InkWell(
+                onTap: () {
+                  final nextLocale = context.locale.languageCode == 'en'
+                      ? const Locale('bn')
+                      : const Locale('en');
+                  context.setLocale(nextLocale);
+                },
+                borderRadius: BorderRadius.circular(spacing.radiusPill),
+                child: Container(
+                  height: 48,
+                  padding: EdgeInsets.symmetric(horizontal: spacing.md),
+                  decoration: BoxDecoration(
+                    color: colorScheme.primary.withAlpha(20),
+                    borderRadius: BorderRadius.circular(spacing.radiusPill),
+                    border:
+                        Border.all(color: colorScheme.primary.withAlpha(80)),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.language_rounded,
+                        size: 18,
+                        color: colorScheme.primary,
+                      ),
+                      SizedBox(width: spacing.xs),
+                      Text(
+                        'language_toggle_label'.tr(),
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: colorScheme.primary,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.language_rounded,
-                      size: 18,
-                      color: primaryTeal,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      language == AppLanguage.en ? 'BN' : 'EN',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
-                        color: primaryTeal,
-                      ),
-                    ),
-                  ],
-                ),
               ),
             ),
           ),
-          const SizedBox(width: 6),
+          SizedBox(width: spacing.xs),
 
-          // Single-Shot Debug Fail Switch Button
+          // Single-Shot Debug Fail Switch (fails the next load or save once)
           IconButton(
-            tooltip: strings.simulateErrorToggle,
+            tooltip: 'simulate_error_tooltip'.tr(),
             icon: Stack(
               clipBehavior: Clip.none,
               children: [
                 Icon(
-                  debugFailActive ? Icons.bug_report_rounded : Icons.bug_report_outlined,
-                  color: debugFailActive ? Colors.redAccent : theme.hintColor,
+                  debugFailActive
+                      ? Icons.bug_report_rounded
+                      : Icons.bug_report_outlined,
+                  color: debugFailActive
+                      ? colorScheme.error
+                      : colorScheme.onSurface.withAlpha(150),
                 ),
                 if (debugFailActive)
                   Positioned(
@@ -140,8 +158,8 @@ class _NoticeSearchBarState extends ConsumerState<NoticeSearchBar> {
                     child: Container(
                       width: 8,
                       height: 8,
-                      decoration: const BoxDecoration(
-                        color: Colors.redAccent,
+                      decoration: BoxDecoration(
+                        color: colorScheme.error,
                         shape: BoxShape.circle,
                       ),
                     ),
@@ -149,20 +167,21 @@ class _NoticeSearchBarState extends ConsumerState<NoticeSearchBar> {
               ],
             ),
             onPressed: () {
-              final newFailState = !debugFailActive;
-              ref.read(debugFailSwitchProvider.notifier).state = newFailState;
+              ref.read(debugFailSwitchProvider.notifier).toggle();
+              final isNowArmed = ref.read(debugFailSwitchProvider);
 
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  backgroundColor: newFailState ? Colors.red[800] : Colors.green[800],
-                  content: Text(
-                    newFailState
-                        ? 'Single-Shot Debug Failure ON! Next load or save will fail & rollback.'
-                        : 'Single-Shot Debug Failure OFF.',
+              ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(
+                  SnackBar(
+                    backgroundColor:
+                        isNowArmed ? colorScheme.error : semantic.successAccent,
+                    content: Text(
+                      isNowArmed ? 'debug_fail_on'.tr() : 'debug_fail_off'.tr(),
+                    ),
+                    duration: const Duration(seconds: 2),
                   ),
-                  duration: const Duration(seconds: 2),
-                ),
-              );
+                );
             },
           ),
         ],

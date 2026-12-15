@@ -1,70 +1,56 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../domain/notice.dart';
 
 class NoticeLocalService {
-  static const String _readNoticeIdsKey = 'notice_read_ids';
-  static const String _pinnedNoticeIdsKey = 'notice_pinned_ids';
-  static const String _cachedNoticesKey = 'cached_notices_json';
+  static const String _readOverridesKey = 'notice_read_overrides_json';
+  static const String _pinOverridesKey = 'notice_pin_overrides_json';
 
-  Future<Set<String>> getReadNoticeIds() async {
+  Future<Map<String, bool>> getReadOverrides() async {
     final prefs = await SharedPreferences.getInstance();
-    final list = prefs.getStringList(_readNoticeIdsKey) ?? [];
-    return list.toSet();
-  }
-
-  Future<void> markAsRead(String noticeId) async {
-    final prefs = await SharedPreferences.getInstance();
-    final set = (prefs.getStringList(_readNoticeIdsKey) ?? []).toSet();
-    set.add(noticeId);
-    await prefs.setStringList(_readNoticeIdsKey, set.toList());
-  }
-
-  Future<void> markAsUnread(String noticeId) async {
-    final prefs = await SharedPreferences.getInstance();
-    final set = (prefs.getStringList(_readNoticeIdsKey) ?? []).toSet();
-    set.remove(noticeId);
-    await prefs.setStringList(_readNoticeIdsKey, set.toList());
-  }
-
-  Future<void> saveReadStatusSet(Set<String> readIds) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(_readNoticeIdsKey, readIds.toList());
-  }
-
-  Future<Set<String>> getPinnedNoticeIds() async {
-    final prefs = await SharedPreferences.getInstance();
-    final list = prefs.getStringList(_pinnedNoticeIdsKey) ?? [];
-    return list.toSet();
-  }
-
-  Future<void> togglePin(String noticeId) async {
-    final prefs = await SharedPreferences.getInstance();
-    final set = (prefs.getStringList(_pinnedNoticeIdsKey) ?? []).toSet();
-    if (set.contains(noticeId)) {
-      set.remove(noticeId);
-    } else {
-      set.add(noticeId);
-    }
-    await prefs.setStringList(_pinnedNoticeIdsKey, set.toList());
-  }
-
-  Future<void> cacheNotices(List<Notice> notices) async {
-    final prefs = await SharedPreferences.getInstance();
-    final jsonList = notices.map((n) => n.toJson()).toList();
-    await prefs.setString(_cachedNoticesKey, jsonEncode(jsonList));
-  }
-
-  Future<List<Notice>?> getCachedNotices() async {
-    final prefs = await SharedPreferences.getInstance();
-    final rawJson = prefs.getString(_cachedNoticesKey);
-    if (rawJson == null || rawJson.isEmpty) return null;
+    final raw = prefs.getString(_readOverridesKey);
+    if (raw == null || raw.isEmpty) return {};
 
     try {
-      final List decoded = jsonDecode(rawJson);
-      return decoded.map((item) => Notice.fromJson(item as Map<String, dynamic>)).toList();
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      return decoded.map((key, value) => MapEntry(key, value as bool));
     } catch (_) {
-      return null;
+      return {};
     }
+  }
+
+  Future<void> setReadState(String noticeId, bool isRead) async {
+    final prefs = await SharedPreferences.getInstance();
+    final overrides = await getReadOverrides();
+    overrides[noticeId] = isRead;
+    await prefs.setString(_readOverridesKey, jsonEncode(overrides));
+  }
+
+  Future<void> setAllRead(Iterable<String> noticeIds) async {
+    final prefs = await SharedPreferences.getInstance();
+    final overrides = await getReadOverrides();
+    for (final id in noticeIds) {
+      overrides[id] = true;
+    }
+    await prefs.setString(_readOverridesKey, jsonEncode(overrides));
+  }
+
+  Future<Map<String, bool>> getPinOverrides() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_pinOverridesKey);
+    if (raw == null || raw.isEmpty) return {};
+
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      return decoded.map((key, value) => MapEntry(key, value as bool));
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> setPinState(String noticeId, bool isPinned) async {
+    final prefs = await SharedPreferences.getInstance();
+    final overrides = await getPinOverrides();
+    overrides[noticeId] = isPinned;
+    await prefs.setString(_pinOverridesKey, jsonEncode(overrides));
   }
 }

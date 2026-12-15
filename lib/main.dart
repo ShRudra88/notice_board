@@ -1,13 +1,22 @@
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'core/theme/app_theme.dart';
 import 'features/notices/presentation/screens/notice_list_screen.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await EasyLocalization.ensureInitialized();
+
   runApp(
-    const ProviderScope(
-      child: NoticeBoardApp(),
+    EasyLocalization(
+      supportedLocales: const [Locale('en'), Locale('bn')],
+      path: 'assets/translations',
+      fallbackLocale: const Locale('en'),
+      child: const ProviderScope(
+        child: NoticeBoardApp(),
+      ),
     ),
   );
 }
@@ -27,51 +36,15 @@ class NoticeBoardApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const primaryTeal = Color(0xFF0891B2);
-    const lightBg = Color(0xFFE6F6FA);
-    const darkBg = Color(0xFF0F2530);
-    const errorRed = Color(0xFFE5484D);
-
     return MaterialApp.router(
-      title: 'NoticeBoard',
+      onGenerateTitle: (context) => 'app_title'.tr(),
       debugShowCheckedModeBanner: false,
+      localizationsDelegates: context.localizationDelegates,
+      supportedLocales: context.supportedLocales,
+      locale: context.locale,
       routerConfig: _router,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: primaryTeal,
-          brightness: Brightness.light,
-          primary: primaryTeal,
-          surface: const Color(0xFFF8F9FA),
-          surfaceContainerHighest: lightBg,
-          error: errorRed,
-        ),
-        scaffoldBackgroundColor: const Color(0xFFF4F6F8),
-        cardTheme: CardThemeData(
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-        ),
-        fontFamily: 'Roboto',
-      ),
-      darkTheme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: primaryTeal,
-          brightness: Brightness.dark,
-          surface: darkBg,
-          surfaceContainerHighest: const Color(0xFF1E3847),
-          error: errorRed,
-        ),
-        scaffoldBackgroundColor: darkBg,
-        cardTheme: CardThemeData(
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-        ),
-      ),
+      theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
       themeMode: ThemeMode.system,
     );
   }

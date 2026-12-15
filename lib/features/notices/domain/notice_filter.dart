@@ -1,31 +1,21 @@
+import 'package:freezed_annotation/freezed_annotation.dart';
 import 'notice_category.dart';
+
+part 'notice_filter.freezed.dart';
 
 enum NoticeFilterType { all, unread }
 
-class NoticeFilterState {
-  final NoticeFilterType filterType;
-  final NoticeCategory selectedCategory;
-  final String searchQuery;
+@freezed
+class NoticeFilterState with _$NoticeFilterState {
+  const NoticeFilterState._();
 
-  const NoticeFilterState({
-    this.filterType = NoticeFilterType.all,
-    this.selectedCategory = NoticeCategory.all,
-    this.searchQuery = '',
-  });
+  const factory NoticeFilterState({
+    @Default(NoticeFilterType.all) NoticeFilterType filterType,
+    @Default(NoticeCategory.all) NoticeCategory selectedCategory,
+    @Default('') String searchQuery,
+  }) = _NoticeFilterState;
 
   bool get isUnreadOnly => filterType == NoticeFilterType.unread;
-
-  NoticeFilterState copyWith({
-    NoticeFilterType? filterType,
-    NoticeCategory? selectedCategory,
-    String? searchQuery,
-  }) {
-    return NoticeFilterState(
-      filterType: filterType ?? this.filterType,
-      selectedCategory: selectedCategory ?? this.selectedCategory,
-      searchQuery: searchQuery ?? this.searchQuery,
-    );
-  }
 
   bool get hasActiveFilters =>
       filterType != NoticeFilterType.all ||

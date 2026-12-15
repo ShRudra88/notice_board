@@ -1,6 +1,8 @@
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../../core/localization/locale_provider.dart';
+import '../../../../core/localization/locale_formatter.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../providers/notice_providers.dart';
 import '../widgets/notice_card.dart';
 import '../widgets/notice_filter_chips.dart';
@@ -9,203 +11,183 @@ import '../widgets/notice_search_bar.dart';
 class NoticeListScreen extends ConsumerWidget {
   const NoticeListScreen({super.key});
 
+  String _rollbackMessage(RollbackAction action) {
+    switch (action) {
+      case RollbackAction.markAsRead:
+        return 'rollback_mark_read'.tr();
+      case RollbackAction.markAsUnread:
+        return 'rollback_mark_unread'.tr();
+      case RollbackAction.markAllAsRead:
+        return 'rollback_mark_all_read'.tr();
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final strings = ref.watch(appStringsProvider);
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final spacing = context.spacing;
+    final semantic = context.semanticColors;
+    final locale = context.locale;
+
     final filteredNoticesAsync = ref.watch(filteredNoticesProvider);
     final unreadCount = ref.watch(unreadCountProvider);
     final totalCount = ref.watch(totalCountProvider);
-    final filterState = ref.watch(filterStateProvider);
-    final primaryTeal = const Color(0xFF0891B2);
+    final filterState = ref.watch(noticeFilterProvider);
 
-    // Listen for Rollback Events to show Snackbar + Retry
-    ref.listen<RollbackEvent?>(rollbackEventStreamProvider, (previous, next) {
-      if (next != null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: const Color(0xFFE5484D),
-            content: Text(next.message),
-            duration: const Duration(seconds: 4),
-            action: SnackBarAction(
-              label: strings.retry,
-              textColor: Colors.white,
-              onPressed: () {
-                if (next.noticeId == 'ALL') {
-                  ref.read(noticeListProvider.notifier).markAllAsRead();
-                } else if (next.intendedReadState) {
-                  ref.read(noticeListProvider.notifier).markAsRead(next.noticeId);
-                } else {
-                  ref.read(noticeListProvider.notifier).markAsUnread(next.noticeId);
-                }
-              },
-            ),
+    ref.listen<RollbackEvent?>(rollbackEventNotifierProvider, (previous, next) {
+      if (next == null) return;
+      final messenger = ScaffoldMessenger.of(context);
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(
+        SnackBar(
+          backgroundColor: semantic.snackbarSurface,
+          content: Text(_rollbackMessage(next.action)),
+          duration: const Duration(seconds: 4),
+          action: SnackBarAction(
+            label: 'retry_upper'.tr(),
+            textColor: semantic.snackbarAction,
+            onPressed: () {
+              final notifier = ref.read(noticeListProvider.notifier);
+              switch (next.action) {
+                case RollbackAction.markAllAsRead:
+                  notifier.markAllAsRead();
+                case RollbackAction.markAsRead:
+                  notifier.markAsRead(next.noticeId);
+                case RollbackAction.markAsUnread:
+                  notifier.markAsUnread(next.noticeId);
+              }
+            },
           ),
-        );
-        // Reset event after consuming
-        ref.read(rollbackEventStreamProvider.notifier).state = null;
-      }
+        ),
+      );
+      ref.read(rollbackEventNotifierProvider.notifier).clear();
     });
 
     return Scaffold(
-      backgroundColor: theme.colorScheme.surface,
+      backgroundColor: colorScheme.surface,
       appBar: AppBar(
         scrolledUnderElevation: 2,
         elevation: 0,
-        backgroundColor: theme.colorScheme.surface,
+        backgroundColor: colorScheme.surface,
         title: Row(
           children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: primaryTeal.withAlpha(25),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(
-                Icons.campaign_rounded,
-                color: primaryTeal,
-                size: 24,
+            Flexible(
+              child: Text(
+                'app_title'.tr(),
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: -0.3,
+                ),
               ),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    strings.appTitle,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: -0.3,
-                    ),
+            if (unreadCount > 0) ...[
+              SizedBox(width: spacing.sm),
+              Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: spacing.sm,
+                  vertical: spacing.xxs,
+                ),
+                decoration: BoxDecoration(
+                  color: colorScheme.primary,
+                  borderRadius: BorderRadius.circular(spacing.radiusPill),
+                ),
+                child: Text(
+                  LocaleFormatter.formatUnreadCount(unreadCount, locale),
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colorScheme.onPrimary,
+                    fontWeight: FontWeight.bold,
                   ),
-                  Text(
-                    strings.appSubtitle,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.textTheme.bodySmall?.color?.withAlpha(160),
-                      fontSize: 11,
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
+            ],
           ],
         ),
         actions: [
-          // Mark All Read Action Button
           if (unreadCount > 0)
-            IconButton(
-              tooltip: strings.markAllRead,
-              icon: Icon(
-                Icons.done_all_rounded,
-                color: primaryTeal,
-              ),
+            TextButton(
               onPressed: () {
                 ref.read(noticeListProvider.notifier).markAllAsRead();
               },
-            ),
-
-          // Unread Pill Badge
-          if (unreadCount > 0)
-            Container(
-              margin: const EdgeInsets.only(right: 16, left: 4),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: primaryTeal,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: primaryTeal.withAlpha(100),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.mark_email_unread_rounded,
-                    color: Colors.white,
-                    size: 13,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    strings.formatUnread(unreadCount),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
+              child: Text(
+                'mark_all_read'.tr(),
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: colorScheme.primary,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
+          SizedBox(width: spacing.xs),
         ],
       ),
       body: Column(
         children: [
-          // Search Bar
           const NoticeSearchBar(),
-
-          // Category & Filter Chips
           const NoticeFilterChips(),
-
-          const SizedBox(height: 4),
-
-          // Main Notices Content View
+          SizedBox(height: spacing.xxs),
           Expanded(
             child: RefreshIndicator(
-              color: primaryTeal,
-              onRefresh: () async {
-                await ref.read(noticeListProvider.notifier).loadNotices(isRefresh: true);
-              },
+              color: colorScheme.primary,
+              onRefresh: () => ref.read(noticeListProvider.notifier).refresh(),
               child: filteredNoticesAsync.when(
                 data: (notices) {
                   if (notices.isEmpty) {
-                    return _buildEmptyState(context, ref, filterState.isUnreadOnly);
+                    return _buildEmptyState(
+                      context,
+                      ref,
+                      isUnreadFilter: filterState.isUnreadOnly,
+                      hasActiveFilters: filterState.hasActiveFilters,
+                    );
                   }
 
-                  final pinnedNotices = notices.where((n) => n.isPinned).toList();
-                  final otherNotices = notices.where((n) => !n.isPinned).toList();
+                  final pinnedNotices =
+                      notices.where((n) => n.isPinned).toList();
+                  final otherNotices =
+                      notices.where((n) => !n.isPinned).toList();
 
                   return ListView(
-                    padding: const EdgeInsets.only(top: 4, bottom: 24),
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: EdgeInsets.only(
+                      top: spacing.xxs,
+                      bottom: spacing.xl,
+                    ),
                     children: [
-                      // Pinned Section
                       if (pinnedNotices.isNotEmpty) ...[
                         _buildSectionHeader(
                           context,
-                          strings.pinnedSection,
+                          'section_pinned'.tr(),
                           Icons.push_pin_rounded,
-                          Colors.amber[800]!,
+                          semantic.pinAccent,
                           pinnedNotices.length,
                         ),
-                        ...pinnedNotices.map((n) => NoticeCard(key: ValueKey(n.id), notice: n)),
-                        const SizedBox(height: 12),
+                        ...pinnedNotices.map(
+                          (n) => NoticeCard(key: ValueKey(n.id), notice: n),
+                        ),
+                        SizedBox(height: spacing.md),
                       ],
-
-                      // Recent Announcements Section
                       if (otherNotices.isNotEmpty) ...[
                         _buildSectionHeader(
                           context,
-                          strings.recentSection,
+                          'section_recent'.tr(),
                           Icons.article_rounded,
-                          primaryTeal,
+                          colorScheme.primary,
                           otherNotices.length,
                         ),
-                        ...otherNotices.map((n) => NoticeCard(key: ValueKey(n.id), notice: n)),
+                        ...otherNotices.map(
+                          (n) => NoticeCard(key: ValueKey(n.id), notice: n),
+                        ),
                       ],
-
-                      // Bottom Stats Counter
                       Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        padding: EdgeInsets.symmetric(vertical: spacing.lg),
                         child: Center(
                           child: Text(
-                            strings.formatTotal(totalCount),
+                            LocaleFormatter.formatTotalNotices(
+                              totalCount,
+                              locale,
+                            ),
                             style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.hintColor.withAlpha(140),
+                              color: colorScheme.onSurface.withAlpha(140),
                               fontWeight: FontWeight.w500,
                             ),
                           ),
@@ -215,7 +197,7 @@ class NoticeListScreen extends ConsumerWidget {
                   );
                 },
                 loading: () => _buildLoadingSkeleton(context),
-                error: (err, stack) => _buildErrorState(context, ref, err.toString()),
+                error: (_, __) => _buildErrorState(context, ref),
               ),
             ),
           ),
@@ -232,12 +214,19 @@ class NoticeListScreen extends ConsumerWidget {
     int count,
   ) {
     final theme = Theme.of(context);
+    final spacing = context.spacing;
+    final countText =
+        LocaleFormatter.formatNumber(count, context.locale.languageCode);
+
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+      padding: EdgeInsets.symmetric(
+        horizontal: spacing.lg + spacing.xxs,
+        vertical: spacing.sm,
+      ),
       child: Row(
         children: [
           Icon(icon, size: 18, color: iconColor),
-          const SizedBox(width: 8),
+          SizedBox(width: spacing.sm),
           Text(
             title,
             style: theme.textTheme.titleSmall?.copyWith(
@@ -245,17 +234,19 @@ class NoticeListScreen extends ConsumerWidget {
               letterSpacing: 0.2,
             ),
           ),
-          const SizedBox(width: 6),
+          SizedBox(width: spacing.xs),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+            padding: EdgeInsets.symmetric(
+              horizontal: spacing.sm,
+              vertical: spacing.xxs / 2,
+            ),
             decoration: BoxDecoration(
               color: iconColor.withAlpha(30),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(spacing.radiusSm),
             ),
             child: Text(
-              '$count',
-              style: TextStyle(
-                fontSize: 11,
+              countText,
+              style: theme.textTheme.labelSmall?.copyWith(
                 fontWeight: FontWeight.bold,
                 color: iconColor,
               ),
@@ -266,184 +257,241 @@ class NoticeListScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildEmptyState(BuildContext context, WidgetRef ref, bool isUnreadFilter) {
-    final strings = ref.watch(appStringsProvider);
+  Widget _buildEmptyState(
+    BuildContext context,
+    WidgetRef ref, {
+    required bool isUnreadFilter,
+    required bool hasActiveFilters,
+  }) {
     final theme = Theme.of(context);
-    final primaryTeal = const Color(0xFF0891B2);
+    final colorScheme = theme.colorScheme;
+    final spacing = context.spacing;
+    final semantic = context.semanticColors;
 
-    return SingleChildScrollView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      child: Container(
-        height: 400,
-        alignment: Alignment.center,
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(22),
-              decoration: BoxDecoration(
-                color: isUnreadFilter ? Colors.green.withAlpha(30) : primaryTeal.withAlpha(25),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                isUnreadFilter ? Icons.verified_outlined : Icons.search_off_rounded,
-                size: 56,
-                color: isUnreadFilter ? Colors.green[700] : primaryTeal,
+    final IconData icon;
+    final Color iconColor;
+    final Color circleColor;
+    final String title;
+    final String subtitle;
+
+    if (isUnreadFilter) {
+      icon = Icons.verified_outlined;
+      iconColor = semantic.successAccent;
+      circleColor = semantic.successAccent.withAlpha(30);
+      title = 'all_caught_up_title'.tr();
+      subtitle = 'all_caught_up_subtitle'.tr();
+    } else if (hasActiveFilters) {
+      icon = Icons.search_off_rounded;
+      iconColor = colorScheme.primary;
+      circleColor = colorScheme.primaryContainer;
+      title = 'empty_filtered_title'.tr();
+      subtitle = 'empty_filtered_subtitle'.tr();
+    } else {
+      icon = Icons.campaign_rounded;
+      iconColor = colorScheme.primary;
+      circleColor = colorScheme.primaryContainer;
+      title = 'empty_notices_title'.tr();
+      subtitle = 'empty_notices_subtitle'.tr();
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: Center(
+              child: Padding(
+                padding: EdgeInsets.all(spacing.xxl),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      padding: EdgeInsets.all(spacing.xl),
+                      decoration: BoxDecoration(
+                        color: circleColor,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(icon, size: 52, color: iconColor),
+                    ),
+                    SizedBox(height: spacing.lg),
+                    Text(
+                      title,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    SizedBox(height: spacing.sm),
+                    Text(
+                      subtitle,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colorScheme.onSurface.withAlpha(165),
+                      ),
+                    ),
+                    if (hasActiveFilters) ...[
+                      SizedBox(height: spacing.xl),
+                      ElevatedButton.icon(
+                        onPressed: () {
+                          ref
+                              .read(noticeFilterProvider.notifier)
+                              .resetFilters();
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: colorScheme.primary,
+                          foregroundColor: colorScheme.onPrimary,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: spacing.lg,
+                            vertical: spacing.md,
+                          ),
+                        ),
+                        icon: const Icon(Icons.refresh_rounded, size: 18),
+                        label: Text('reset_filters'.tr()),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: 20),
-            Text(
-              isUnreadFilter ? strings.allCaughtUpTitle : strings.noNoticesFound,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              isUnreadFilter ? strings.allCaughtUpSubtitle : strings.noNoticesSubtitle,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.hintColor,
-              ),
-            ),
-            const SizedBox(height: 24),
-            ElevatedButton.icon(
-              onPressed: () {
-                ref.read(filterStateProvider.notifier).resetFilters();
-                ref.read(noticeListProvider.notifier).loadNotices();
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: primaryTeal,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-              ),
-              icon: const Icon(Icons.refresh_rounded, size: 18),
-              label: Text(strings.clearFilters),
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
-  Widget _buildErrorState(BuildContext context, WidgetRef ref, String errorMsg) {
-    final strings = ref.watch(appStringsProvider);
+  Widget _buildErrorState(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final spacing = context.spacing;
 
-    return SingleChildScrollView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      child: Container(
-        height: 400,
-        alignment: Alignment.center,
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(22),
-              decoration: BoxDecoration(
-                color: const Color(0xFFE5484D).withAlpha(25),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.wifi_off_rounded,
-                size: 56,
-                color: Color(0xFFE5484D),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: Center(
+              child: Padding(
+                padding: EdgeInsets.all(spacing.xxl),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      padding: EdgeInsets.all(spacing.xl),
+                      decoration: BoxDecoration(
+                        color: colorScheme.error.withAlpha(28),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.warning_amber_rounded,
+                        size: 52,
+                        color: colorScheme.error,
+                      ),
+                    ),
+                    SizedBox(height: spacing.lg),
+                    Text(
+                      'error_load_title'.tr(),
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    SizedBox(height: spacing.sm),
+                    Text(
+                      'error_load_subtitle'.tr(),
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colorScheme.onSurface.withAlpha(165),
+                      ),
+                    ),
+                    SizedBox(height: spacing.xl),
+                    ElevatedButton.icon(
+                      onPressed: () {
+                        ref.read(noticeListProvider.notifier).refresh();
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: colorScheme.primary,
+                        foregroundColor: colorScheme.onPrimary,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: spacing.xl,
+                          vertical: spacing.md,
+                        ),
+                      ),
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: Text('retry'.tr()),
+                    ),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: 20),
-            Text(
-              strings.errorTitle,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: const Color(0xFFE5484D),
-                fontSize: 18,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              errorMsg,
-              textAlign: TextAlign.center,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.hintColor,
-              ),
-            ),
-            const SizedBox(height: 24),
-            ElevatedButton.icon(
-              onPressed: () {
-                ref.read(noticeListProvider.notifier).loadNotices(isRefresh: true);
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF0891B2),
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-              ),
-              icon: const Icon(Icons.refresh_rounded, size: 18),
-              label: Text(strings.retry),
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
   Widget _buildLoadingSkeleton(BuildContext context) {
+    final theme = Theme.of(context);
+    final spacing = context.spacing;
+    final semantic = context.semanticColors;
+
     return ListView.builder(
-      padding: const EdgeInsets.all(16),
-      itemCount: 4,
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: EdgeInsets.all(spacing.lg),
+      itemCount: 5,
       itemBuilder: (context, index) {
         return Container(
-          margin: const EdgeInsets.only(bottom: 12),
-          padding: const EdgeInsets.all(16),
+          margin: EdgeInsets.only(bottom: spacing.md),
+          padding: EdgeInsets.all(spacing.lg),
           decoration: BoxDecoration(
-            color: Theme.of(context).cardColor,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Theme.of(context).dividerColor.withAlpha(40)),
+            color: theme.cardColor,
+            borderRadius: BorderRadius.circular(spacing.radiusLg),
+            border: Border.all(color: theme.dividerColor),
           ),
-          child: Column(
+          child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Container(
-                    width: 80,
-                    height: 22,
-                    decoration: BoxDecoration(
-                      color: Colors.grey.withAlpha(60),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  const Spacer(),
-                  Container(
-                    width: 60,
-                    height: 14,
-                    decoration: BoxDecoration(
-                      color: Colors.grey.withAlpha(50),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
               Container(
-                width: double.infinity,
-                height: 18,
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(
-                  color: Colors.grey.withAlpha(70),
-                  borderRadius: BorderRadius.circular(4),
+                  color: semantic.skeletonBase,
+                  borderRadius: BorderRadius.circular(spacing.radiusMd),
                 ),
               ),
-              const SizedBox(height: 8),
-              Container(
-                width: 200,
-                height: 14,
-                decoration: BoxDecoration(
-                  color: Colors.grey.withAlpha(40),
-                  borderRadius: BorderRadius.circular(4),
+              SizedBox(width: spacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: double.infinity,
+                      height: 16,
+                      decoration: BoxDecoration(
+                        color: semantic.skeletonBase,
+                        borderRadius: BorderRadius.circular(spacing.xxs),
+                      ),
+                    ),
+                    SizedBox(height: spacing.sm),
+                    Container(
+                      width: 160,
+                      height: 12,
+                      decoration: BoxDecoration(
+                        color: semantic.skeletonHighlight,
+                        borderRadius: BorderRadius.circular(spacing.xxs),
+                      ),
+                    ),
+                    SizedBox(height: spacing.sm),
+                    Container(
+                      width: double.infinity,
+                      height: 12,
+                      decoration: BoxDecoration(
+                        color: semantic.skeletonHighlight,
+                        borderRadius: BorderRadius.circular(spacing.xxs),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
