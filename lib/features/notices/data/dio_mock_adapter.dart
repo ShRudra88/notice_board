@@ -1,23 +1,30 @@
+import 'dart:convert';
 import 'package:dio/dio.dart';
-import 'mock_notice_data.dart';
+import 'package:flutter/services.dart';
 import '../domain/notice.dart';
 
+typedef MockJsonLoader = Future<String> Function();
+
 class DioMockAdapter {
+  static const String defaultAssetPath = 'assets/mock/notices.json';
+
   final Dio dio;
+  final MockJsonLoader _loadJson;
 
-  /// In-memory state of notices on the simulated backend server
-  late List<Notice> _serverNotices;
+  /// In-memory notices kept on the mock backend after loading from local JSON.
+  List<Notice>? _serverNotices;
 
-  /// Debug switch to simulate a single-shot network/server failure for testing
+  /// Single-shot debug switch: makes the next load or save fail once.
   bool shouldFailNextRequest = false;
 
-  /// Persistent delay simulation (5 seconds as specified in Assessment Brief)
+  /// 5-second delay as specified in the assessment brief so loading skeletons are visible.
   Duration simulatedDelay = const Duration(seconds: 5);
 
-  DioMockAdapter() : dio = Dio() {
-    _serverNotices = getMockNotices();
-
-    dio.options.baseUrl = 'https://api.campusnoticeboard.edu';
+  DioMockAdapter({MockJsonLoader? loadJson})
+      : dio = Dio(),
+        _loadJson =
+            loadJson ?? (() => rootBundle.loadString(defaultAssetPath)) {
+    dio.options.baseUrl = 'https://mock.notice101.local';
     dio.options.connectTimeout = const Duration(seconds: 10);
     dio.options.receiveTimeout = const Duration(seconds: 10);
 
@@ -28,32 +35,33 @@ class DioMockAdapter {
             await Future.delayed(simulatedDelay);
           }
 
-          // Normalize path in case options.path contains full URL domain
-          final path = Uri.parse(options.path).path;
+          final uri = Uri.parse(options.path);
+          final path = uri.path;
 
-          // If single-shot debug failure is enabled
+          // Single-shot deterministic failure switch (no random errors)
           if (shouldFailNextRequest) {
-            shouldFailNextRequest = false; // Reset after triggering failure
+            shouldFailNextRequest = false;
             return handler.reject(
               DioException(
                 requestOptions: options,
-                error: 'Simulated Network Error: Failed to communicate with notice board server.',
                 type: DioExceptionType.connectionError,
                 response: Response(
                   requestOptions: options,
-                  statusCode: 500,
-                  statusMessage: 'Internal Server Error',
+                  statusCode: 503,
+                  statusMessage: 'Service Unavailable',
                 ),
               ),
             );
           }
 
-          // GET /notices or GET /notices?filter=unread
-          if (path.startsWith('/notices') && options.method == 'GET') {
-            final uri = Uri.parse(options.path);
-            final queryFilter = uri.queryParameters['filter'] ?? options.queryParameters['filter'];
+          final serverNotices = await _ensureLoaded();
 
-            List<Notice> resultNotices = List.from(_serverNotices);
+          // GET /notices or GET /notices?filter=unread
+          if (path == '/notices' && options.method == 'GET') {
+            final queryFilter = uri.queryParameters['filter'] ??
+                options.queryParameters['filter'];
+
+            var resultNotices = List<Notice>.from(serverNotices);
             if (queryFilter == 'unread') {
               resultNotices = resultNotices.where((n) => !n.isRead).toList();
             }
@@ -64,6 +72,7 @@ class DioMockAdapter {
                 statusCode: 200,
                 data: {
                   'server_time': DateTime.now().toIso8601String(),
+                  // Comment out the next line (and return []) to test the Empty State UI.
                   'notices': resultNotices.map((n) => n.toJson()).toList(),
                 },
               ),
@@ -72,9 +81,9 @@ class DioMockAdapter {
 
           // POST /notices/read-all
           if (path == '/notices/read-all' && options.method == 'POST') {
-            int count = 0;
-            _serverNotices = _serverNotices.map((n) {
-              if (!n.isRead) count++;
+            var updatedCount = 0;
+            _serverNotices = serverNotices.map((n) {
+              if (!n.isRead) updatedCount++;
               return n.copyWith(isRead: true);
             }).toList();
 
@@ -83,23 +92,25 @@ class DioMockAdapter {
                 requestOptions: options,
                 statusCode: 200,
                 data: {
-                  'status': 'success',
-                  'updated': count,
+                  'updated': updatedCount,
                 },
               ),
             );
           }
 
           // POST /notices/{id}/read or POST /notices/{id}/unread
-          final readMatch = RegExp(r'^/notices/([^/]+)/(read|unread)$').firstMatch(path);
+          final readMatch =
+              RegExp(r'^/notices/([^/]+)/(read|unread)$').firstMatch(path);
           if (readMatch != null && options.method == 'POST') {
-            final noticeId = readMatch.group(1);
-            final action = readMatch.group(2);
-            final shouldBeRead = action == 'read';
+            final noticeId = readMatch.group(1)!;
+            final shouldBeRead = readMatch.group(2) == 'read';
 
-            final index = _serverNotices.indexWhere((n) => n.id == noticeId);
+            final index = serverNotices.indexWhere((n) => n.id == noticeId);
             if (index != -1) {
-              _serverNotices[index] = _serverNotices[index].copyWith(isRead: shouldBeRead);
+              final updated = List<Notice>.from(serverNotices);
+              updated[index] = updated[index].copyWith(isRead: shouldBeRead);
+              _serverNotices = updated;
+
               return handler.resolve(
                 Response(
                   requestOptions: options,
@@ -119,14 +130,25 @@ class DioMockAdapter {
     );
   }
 
-  void updateNoticeStateInMemory(String noticeId, bool isRead) {
-    final idx = _serverNotices.indexWhere((n) => n.id == noticeId);
-    if (idx != -1) {
-      _serverNotices[idx] = _serverNotices[idx].copyWith(isRead: isRead);
-    }
+  Future<List<Notice>> _ensureLoaded() async {
+    if (_serverNotices != null) return _serverNotices!;
+
+    final rawJson = await _loadJson();
+    final decoded = jsonDecode(rawJson) as Map<String, dynamic>;
+    final rawList = (decoded['notices'] as List<dynamic>? ?? []);
+    _serverNotices = rawList
+        .map((item) => Notice.fromJson(item as Map<String, dynamic>))
+        .toList();
+    return _serverNotices!;
   }
 
-  void updateAllStateInMemory(bool isRead) {
-    _serverNotices = _serverNotices.map((n) => n.copyWith(isRead: isRead)).toList();
+  /// Hydrates the in-memory mock server with persisted local read overrides on startup.
+  Future<void> hydrateReadOverrides(Map<String, bool> readOverrides) async {
+    if (readOverrides.isEmpty) return;
+    final notices = await _ensureLoaded();
+    _serverNotices = notices.map((notice) {
+      final persisted = readOverrides[notice.id];
+      return persisted != null ? notice.copyWith(isRead: persisted) : notice;
+    }).toList();
   }
 }

@@ -1,29 +1,48 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../data/dio_mock_adapter.dart';
-import '../../data/notice_local_service.dart';
-import '../../data/notice_repository.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
+import '../../data/notice_data_providers.dart';
 import '../../domain/notice.dart';
 import '../../domain/notice_category.dart';
 import '../../domain/notice_filter.dart';
 
-// Dependencies Providers
-final dioMockAdapterProvider = Provider<DioMockAdapter>((ref) => DioMockAdapter());
-final noticeLocalServiceProvider = Provider<NoticeLocalService>((ref) => NoticeLocalService());
+part 'notice_providers.freezed.dart';
+part 'notice_providers.g.dart';
 
-final noticeRepositoryProvider = Provider<NoticeRepository>((ref) {
-  final adapter = ref.watch(dioMockAdapterProvider);
-  final local = ref.watch(noticeLocalServiceProvider);
-  return NoticeRepository(dioMockAdapter: adapter, localService: local);
-});
+enum RollbackAction { markAsRead, markAsUnread, markAllAsRead }
 
-// Single-Shot Debug Fail Switch Provider
-final debugFailSwitchProvider = StateProvider<bool>((ref) => false);
+@freezed
+class RollbackEvent with _$RollbackEvent {
+  const factory RollbackEvent({
+    required String noticeId,
+    required RollbackAction action,
+    required int timestamp,
+  }) = _RollbackEvent;
+}
 
-// Filter State Provider
-class NoticeFilterNotifier extends StateNotifier<NoticeFilterState> {
-  NoticeFilterNotifier() : super(const NoticeFilterState());
+@Riverpod(keepAlive: true)
+class DebugFailSwitch extends _$DebugFailSwitch {
+  @override
+  bool build() => false;
+
+  void toggle() => state = !state;
+
+  void setEnabled(bool enabled) => state = enabled;
+
+  bool consume() {
+    if (!state) return false;
+    state = false;
+    return true;
+  }
+}
+
+@Riverpod(keepAlive: true)
+class NoticeFilter extends _$NoticeFilter {
+  @override
+  NoticeFilterState build() => const NoticeFilterState();
 
   void setFilterType(NoticeFilterType type) {
+    ref.read(expandedNoticesProvider.notifier).clear();
     state = state.copyWith(filterType: type);
   }
 
@@ -36,112 +55,126 @@ class NoticeFilterNotifier extends StateNotifier<NoticeFilterState> {
   }
 
   void resetFilters() {
+    ref.read(expandedNoticesProvider.notifier).clear();
     state = const NoticeFilterState();
   }
 }
 
-final filterStateProvider = StateNotifierProvider<NoticeFilterNotifier, NoticeFilterState>((ref) {
-  return NoticeFilterNotifier();
-});
+@Riverpod(keepAlive: true)
+class ExpandedNotices extends _$ExpandedNotices {
+  @override
+  Set<String> build() => {};
 
-// Rollback Event Notification Class
-class RollbackEvent {
-  final String message;
-  final String noticeId;
-  final bool intendedReadState;
+  void toggle(String noticeId) {
+    final next = Set<String>.from(state);
+    if (!next.add(noticeId)) {
+      next.remove(noticeId);
+    }
+    state = next;
+  }
 
-  RollbackEvent({
-    required this.message,
-    required this.noticeId,
-    required this.intendedReadState,
-  });
+  void clear() {
+    if (state.isNotEmpty) {
+      state = {};
+    }
+  }
 }
 
-final rollbackEventStreamProvider = StateProvider<RollbackEvent?>((ref) => null);
+@Riverpod(keepAlive: true)
+class RollbackEventNotifier extends _$RollbackEventNotifier {
+  @override
+  RollbackEvent? build() => null;
 
-// Notices List State Notifier
-class NoticeListNotifier extends StateNotifier<AsyncValue<List<Notice>>> {
-  final NoticeRepository _repository;
-  final Ref _ref;
+  void emit(RollbackEvent event) => state = event;
 
-  // Double-tap protection set
-  final Set<String> _inProgressOperations = {};
+  void clear() => state = null;
+}
 
-  NoticeListNotifier(this._repository, this._ref) : super(const AsyncValue.loading()) {
-    loadNotices();
+@Riverpod(keepAlive: true)
+class NoticeList extends _$NoticeList {
+  final Map<String, int> _operationVersions = {};
+  final Set<String> _inFlightActions = {};
+
+  @override
+  Future<List<Notice>> build() async {
+    return _fetchFromRepository();
   }
 
-  Future<void> loadNotices({bool isRefresh = false}) async {
-    if (!isRefresh && state is AsyncData) {
-      // Keep displaying existing data if background fetching
-    } else {
-      state = const AsyncValue.loading();
+  Future<List<Notice>> _fetchFromRepository() async {
+    final repository = ref.read(noticeRepositoryProvider);
+    if (ref.read(debugFailSwitchProvider.notifier).consume()) {
+      repository.triggerSingleShotFailure();
     }
-
-    try {
-      final filter = _ref.read(filterStateProvider);
-      final notices = await _repository.fetchNotices(unreadOnly: filter.isUnreadOnly);
-      state = AsyncValue.data(notices);
-    } catch (e, st) {
-      state = AsyncValue.error(e, st);
-    }
+    return repository.fetchNotices();
   }
 
-  /// Optimistically mark a notice as read with double-tap protection and rollback handling
-  Future<void> markAsRead(String noticeId) async {
-    if (_inProgressOperations.contains(noticeId)) return; // Double-tap protection
+  Future<void> refresh() async {
+    ref.read(expandedNoticesProvider.notifier).clear();
+    state = const AsyncValue.loading();
+    state = await AsyncValue.guard(_fetchFromRepository);
+  }
 
-    final currentData = state.value;
+  /// Optimistically marks a notice as read with double-tap protection and rollback.
+  Future<void> markAsRead(String noticeId, {bool isUndo = false}) async {
+    final actionKey = '$noticeId:read';
+    if (!isUndo && _inFlightActions.contains(actionKey)) return;
+
+    final currentData = state.valueOrNull;
     if (currentData == null) return;
 
     final targetIndex = currentData.indexWhere((n) => n.id == noticeId);
     if (targetIndex == -1) return;
 
     final originalNotice = currentData[targetIndex];
-    if (originalNotice.isRead) return; // Already read
+    if (originalNotice.isRead) return;
 
-    _inProgressOperations.add(noticeId);
+    final version = (_operationVersions[noticeId] ?? 0) + 1;
+    _operationVersions[noticeId] = version;
+    _inFlightActions.add(actionKey);
 
-    // 1. Optimistic UI update
     final optimisticList = List<Notice>.from(currentData);
     optimisticList[targetIndex] = originalNotice.copyWith(isRead: true);
     state = AsyncValue.data(optimisticList);
 
-    // Check if debug fail switch is on
-    final shouldFail = _ref.read(debugFailSwitchProvider);
-    if (shouldFail) {
-      _repository.triggerSingleShotFailure();
-      _ref.read(debugFailSwitchProvider.notifier).state = false; // single-shot
+    final repository = ref.read(noticeRepositoryProvider);
+    if (ref.read(debugFailSwitchProvider.notifier).consume()) {
+      repository.triggerSingleShotFailure();
     }
 
     try {
-      // 2. Perform mock API call
-      await _repository.markAsRead(noticeId);
-    } catch (e) {
-      // 3. Rollback on failure
-      final rollbackList = List<Notice>.from(state.value ?? optimisticList);
+      await repository.markAsRead(noticeId);
+    } catch (_) {
+      if (_operationVersions[noticeId] != version) return;
+
+      final rollbackList =
+          List<Notice>.from(state.valueOrNull ?? optimisticList);
       final rollIndex = rollbackList.indexWhere((n) => n.id == noticeId);
       if (rollIndex != -1) {
-        rollbackList[rollIndex] = originalNotice;
+        rollbackList[rollIndex] =
+            rollbackList[rollIndex].copyWith(isRead: false);
         state = AsyncValue.data(rollbackList);
       }
 
-      // Notify UI screen via rollback stream for Snackbar + Retry
-      _ref.read(rollbackEventStreamProvider.notifier).state = RollbackEvent(
-        message: 'Failed to update notice status. Restored unread state.',
-        noticeId: noticeId,
-        intendedReadState: true,
-      );
+      ref.read(rollbackEventNotifierProvider.notifier).emit(
+            RollbackEvent(
+              noticeId: noticeId,
+              action: RollbackAction.markAsRead,
+              timestamp: DateTime.now().microsecondsSinceEpoch,
+            ),
+          );
     } finally {
-      _inProgressOperations.remove(noticeId);
+      if (_operationVersions[noticeId] == version) {
+        _inFlightActions.remove(actionKey);
+      }
     }
   }
 
-  /// Optimistically mark a notice as unread with double-tap protection and rollback
-  Future<void> markAsUnread(String noticeId) async {
-    if (_inProgressOperations.contains(noticeId)) return; // Double-tap protection
+  /// Optimistically marks a notice as unread with double-tap protection and rollback.
+  Future<void> markAsUnread(String noticeId, {bool isUndo = false}) async {
+    final actionKey = '$noticeId:unread';
+    if (!isUndo && _inFlightActions.contains(actionKey)) return;
 
-    final currentData = state.value;
+    final currentData = state.valueOrNull;
     if (currentData == null) return;
 
     final targetIndex = currentData.indexWhere((n) => n.id == noticeId);
@@ -150,85 +183,97 @@ class NoticeListNotifier extends StateNotifier<AsyncValue<List<Notice>>> {
     final originalNotice = currentData[targetIndex];
     if (!originalNotice.isRead) return;
 
-    _inProgressOperations.add(noticeId);
+    final version = (_operationVersions[noticeId] ?? 0) + 1;
+    _operationVersions[noticeId] = version;
+    _inFlightActions.add(actionKey);
 
-    // 1. Optimistic UI update
     final optimisticList = List<Notice>.from(currentData);
     optimisticList[targetIndex] = originalNotice.copyWith(isRead: false);
     state = AsyncValue.data(optimisticList);
 
-    // Check debug fail switch
-    final shouldFail = _ref.read(debugFailSwitchProvider);
-    if (shouldFail) {
-      _repository.triggerSingleShotFailure();
-      _ref.read(debugFailSwitchProvider.notifier).state = false;
+    final repository = ref.read(noticeRepositoryProvider);
+    if (ref.read(debugFailSwitchProvider.notifier).consume()) {
+      repository.triggerSingleShotFailure();
     }
 
     try {
-      // 2. Perform mock API call
-      await _repository.markAsUnread(noticeId);
-    } catch (e) {
-      // 3. Rollback on failure
-      final rollbackList = List<Notice>.from(state.value ?? optimisticList);
+      await repository.markAsUnread(noticeId);
+    } catch (_) {
+      if (_operationVersions[noticeId] != version) return;
+
+      final rollbackList =
+          List<Notice>.from(state.valueOrNull ?? optimisticList);
       final rollIndex = rollbackList.indexWhere((n) => n.id == noticeId);
       if (rollIndex != -1) {
-        rollbackList[rollIndex] = originalNotice;
+        rollbackList[rollIndex] =
+            rollbackList[rollIndex].copyWith(isRead: true);
         state = AsyncValue.data(rollbackList);
       }
 
-      _ref.read(rollbackEventStreamProvider.notifier).state = RollbackEvent(
-        message: 'Failed to mark as unread. Restored previous state.',
-        noticeId: noticeId,
-        intendedReadState: false,
-      );
+      ref.read(rollbackEventNotifierProvider.notifier).emit(
+            RollbackEvent(
+              noticeId: noticeId,
+              action: RollbackAction.markAsUnread,
+              timestamp: DateTime.now().microsecondsSinceEpoch,
+            ),
+          );
     } finally {
-      _inProgressOperations.remove(noticeId);
+      if (_operationVersions[noticeId] == version) {
+        _inFlightActions.remove(actionKey);
+      }
     }
   }
 
-  /// Optimistically mark all notices as read with rollback on failure
+  /// Optimistically marks all notices as read with double-tap protection and rollback.
   Future<void> markAllAsRead() async {
-    final currentData = state.value;
+    const actionKey = 'ALL';
+    if (_inFlightActions.contains(actionKey)) return;
+
+    final currentData = state.valueOrNull;
     if (currentData == null || currentData.isEmpty) return;
 
-    final originalList = List<Notice>.from(currentData);
-    final unreadIds = currentData.where((n) => !n.isRead).map((n) => n.id).toList();
-    if (unreadIds.isEmpty) return;
+    final hasUnread = currentData.any((n) => !n.isRead);
+    if (!hasUnread) return;
 
-    // 1. Optimistic UI update
-    final optimisticList = currentData.map((n) => n.copyWith(isRead: true)).toList();
+    _inFlightActions.add(actionKey);
+    final originalList = List<Notice>.from(currentData);
+
+    final optimisticList =
+        currentData.map((n) => n.copyWith(isRead: true)).toList();
     state = AsyncValue.data(optimisticList);
 
-    // Check debug fail switch
-    final shouldFail = _ref.read(debugFailSwitchProvider);
-    if (shouldFail) {
-      _repository.triggerSingleShotFailure();
-      _ref.read(debugFailSwitchProvider.notifier).state = false;
+    final repository = ref.read(noticeRepositoryProvider);
+    if (ref.read(debugFailSwitchProvider.notifier).consume()) {
+      repository.triggerSingleShotFailure();
     }
 
     try {
       final allIds = currentData.map((n) => n.id).toList();
-      await _repository.markAllAsRead(allIds);
-    } catch (e) {
-      // Rollback on failure
+      await repository.markAllAsRead(allIds);
+    } catch (_) {
       state = AsyncValue.data(originalList);
 
-      _ref.read(rollbackEventStreamProvider.notifier).state = RollbackEvent(
-        message: 'Failed to mark all notices as read. Changes reverted.',
-        noticeId: 'ALL',
-        intendedReadState: true,
-      );
+      ref.read(rollbackEventNotifierProvider.notifier).emit(
+            RollbackEvent(
+              noticeId: 'ALL',
+              action: RollbackAction.markAllAsRead,
+              timestamp: DateTime.now().microsecondsSinceEpoch,
+            ),
+          );
+    } finally {
+      _inFlightActions.remove(actionKey);
     }
   }
 
-  /// Toggle pin status
   Future<void> togglePin(String noticeId) async {
-    final currentData = state.value;
+    final currentData = state.valueOrNull;
     if (currentData == null) return;
 
+    var newPinnedState = false;
     final updated = currentData.map((n) {
       if (n.id == noticeId) {
-        return n.copyWith(isPinned: !n.isPinned);
+        newPinnedState = !n.isPinned;
+        return n.copyWith(isPinned: newPinnedState);
       }
       return n;
     }).toList();
@@ -241,67 +286,62 @@ class NoticeListNotifier extends StateNotifier<AsyncValue<List<Notice>>> {
     });
 
     state = AsyncValue.data(updated);
-    await _repository.togglePin(noticeId);
+    await ref
+        .read(noticeRepositoryProvider)
+        .togglePin(noticeId, isPinned: newPinnedState);
   }
 }
 
-final noticeListProvider = StateNotifierProvider<NoticeListNotifier, AsyncValue<List<Notice>>>((ref) {
-  final repo = ref.watch(noticeRepositoryProvider);
-  return NoticeListNotifier(repo, ref);
-});
-
-// Filtered Notices Provider
-final filteredNoticesProvider = Provider<AsyncValue<List<Notice>>>((ref) {
+@riverpod
+AsyncValue<List<Notice>> filteredNotices(Ref ref) {
   final noticesAsync = ref.watch(noticeListProvider);
-  final filter = ref.watch(filterStateProvider);
+  final filter = ref.watch(noticeFilterProvider);
+  final expandedIds = ref.watch(expandedNoticesProvider);
 
   return noticesAsync.whenData((notices) {
     return notices.where((notice) {
-      // Filter Type: Unread only
-      if (filter.isUnreadOnly && notice.isRead) {
+      // Keep currently expanded notices visible in the Unread filter while being read.
+      if (filter.isUnreadOnly &&
+          notice.isRead &&
+          !expandedIds.contains(notice.id)) {
         return false;
       }
-      // Category filter
-      if (filter.selectedCategory != NoticeCategory.all && notice.category != filter.selectedCategory) {
+
+      if (filter.selectedCategory != NoticeCategory.all &&
+          notice.category != filter.selectedCategory) {
         return false;
       }
-      // Search query filter (matches English or Bangla title/body)
+
       if (filter.searchQuery.trim().isNotEmpty) {
         final query = filter.searchQuery.toLowerCase().trim();
-        final matchesTitleEn = notice.titleEn.toLowerCase().contains(query);
-        final matchesTitleBn = notice.titleBn.toLowerCase().contains(query);
-        final matchesBodyEn = notice.bodyEn.toLowerCase().contains(query);
-        final matchesBodyBn = notice.bodyBn.toLowerCase().contains(query);
-        final matchesAuthorEn = notice.authorEn.toLowerCase().contains(query);
-        final matchesAuthorBn = notice.authorBn.toLowerCase().contains(query);
-
-        if (!matchesTitleEn &&
-            !matchesTitleBn &&
-            !matchesBodyEn &&
-            !matchesBodyBn &&
-            !matchesAuthorEn &&
-            !matchesAuthorBn) {
-          return false;
-        }
+        final matches = notice.titleEn.toLowerCase().contains(query) ||
+            notice.titleBn.toLowerCase().contains(query) ||
+            notice.bodyEn.toLowerCase().contains(query) ||
+            notice.bodyBn.toLowerCase().contains(query) ||
+            notice.authorEn.toLowerCase().contains(query) ||
+            notice.authorBn.toLowerCase().contains(query);
+        if (!matches) return false;
       }
+
       return true;
     }).toList();
   });
-});
+}
 
-// Stats Providers
-final unreadCountProvider = Provider<int>((ref) {
+@riverpod
+int unreadCount(Ref ref) {
   final noticesAsync = ref.watch(noticeListProvider);
   return noticesAsync.maybeWhen(
     data: (notices) => notices.where((n) => !n.isRead).length,
     orElse: () => 0,
   );
-});
+}
 
-final totalCountProvider = Provider<int>((ref) {
+@riverpod
+int totalCount(Ref ref) {
   final noticesAsync = ref.watch(noticeListProvider);
   return noticesAsync.maybeWhen(
     data: (notices) => notices.length,
     orElse: () => 0,
   );
-});
+}

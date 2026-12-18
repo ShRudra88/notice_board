@@ -1,13 +1,15 @@
-import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:notice_board/core/localization/locale_formatter.dart';
 import 'package:notice_board/features/notices/data/dio_mock_adapter.dart';
+import 'package:notice_board/features/notices/data/notice_data_providers.dart';
 import 'package:notice_board/features/notices/data/notice_local_service.dart';
 import 'package:notice_board/features/notices/data/notice_repository.dart';
 import 'package:notice_board/features/notices/domain/notice.dart';
 import 'package:notice_board/features/notices/domain/notice_category.dart';
+import 'package:notice_board/features/notices/domain/notice_filter.dart';
 import 'package:notice_board/features/notices/presentation/providers/notice_providers.dart';
-import 'package:notice_board/core/localization/app_localizations.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -18,162 +20,250 @@ void main() {
     await prefs.clear();
   });
 
-  group('Notice Model & Category Tests', () {
-    test('Notice JSON parsing & serialization works', () {
-      final jsonMap = {
-        'id': 'n_999',
+  group('Freezed Notice Model & Category Tests', () {
+    test('parses both time-only (HH:mm:ss) and ISO-8601 published_at', () {
+      final timeOnlyNotice = Notice.fromJson({
+        'id': 'n_001',
         'category': 'classes',
-        'title_en': 'Test Class Title',
-        'title_bn': 'টেস্ট ক্লাস টাইটেল',
-        'body_en': 'Test Class Body',
-        'body_bn': 'টেস্ট ক্লাস বডি',
-        'published_at': '2025-01-01T10:00:00.000',
+        'title_en': 'Class rescheduled',
+        'title_bn': 'ক্লাসের সময় পরিবর্তন',
+        'body_en': "Tomorrow's Math class moves from 4 PM to 5 PM.",
+        'body_bn': 'আগামীকালের গণিত ক্লাস বিকাল ৪টার বদলে ৫টায় হবে।',
+        'published_at': '09:45:00',
         'is_read': false,
-        'is_pinned': true,
-        'author_en': 'Test Author',
-        'author_bn': 'টেস্ট লেখক',
-        'attachment_name': 'test.pdf',
-        'attachment_url': 'https://example.com/test.pdf',
-      };
+      });
 
-      final notice = Notice.fromJson(jsonMap);
-      expect(notice.id, 'n_999');
-      expect(notice.category, NoticeCategory.classes);
-      expect(notice.title(AppLanguage.en), 'Test Class Title');
-      expect(notice.title(AppLanguage.bn), 'টেস্ট ক্লাস টাইটেল');
-      expect(notice.body(AppLanguage.en), 'Test Class Body');
-      expect(notice.body(AppLanguage.bn), 'টেস্ট ক্লাস বডি');
-      expect(notice.isRead, false);
-      expect(notice.isPinned, true);
+      expect(timeOnlyNotice.id, 'n_001');
+      expect(timeOnlyNotice.category, NoticeCategory.classes);
+      expect(timeOnlyNotice.publishedAt.hour, 9);
+      expect(timeOnlyNotice.publishedAt.minute, 45);
+      expect(timeOnlyNotice.localizedTitle('en'), 'Class rescheduled');
+      expect(timeOnlyNotice.localizedTitle('bn'), 'ক্লাসের সময় পরিবর্তন');
+      expect(timeOnlyNotice.isRead, false);
 
-      final exportedJson = notice.toJson();
-      expect(exportedJson['id'], 'n_999');
-      expect(exportedJson['category'], 'classes');
-      expect(exportedJson['is_read'], false);
-    });
+      final isoNotice = Notice.fromJson({
+        'id': 'n_999',
+        'category': 'exams',
+        'title_en': 'Exam',
+        'title_bn': 'পরীক্ষা',
+        'body_en': 'Body EN',
+        'body_bn': 'Body BN',
+        'published_at': '2026-12-15T10:30:00.000',
+        'is_read': true,
+        'attachment_name': 'routine.pdf',
+      });
 
-    test('NoticeCategory labels and colors are defined', () {
-      expect(NoticeCategory.classes.labelEn, 'Classes');
-      expect(NoticeCategory.classes.labelBn, 'ক্লাস');
-      expect(NoticeCategory.exams.labelEn, 'Exams');
-      expect(NoticeCategory.exams.labelBn, 'পরীক্ষা');
+      expect(isoNotice.publishedAt.year, 2026);
+      expect(isoNotice.hasAttachment, true);
+      expect(isoNotice.copyWith(isRead: false).isRead, false);
+      expect(isoNotice.toJson()['is_read'], true);
     });
   });
 
-  group('DioMockAdapter & NoticeRepository Tests', () {
-    test('Repository fetches 12 mock notices from DioMockAdapter', () async {
-      final mockAdapter = DioMockAdapter();
-      mockAdapter.simulatedDelay = Duration.zero;
-      final localService = NoticeLocalService();
-      final repository = NoticeRepository(dioMockAdapter: mockAdapter, localService: localService);
+  group('DioMockAdapter & NoticeRepositoryImpl Tests', () {
+    test('loads 12 mock notices from assets/mock/notices.json', () async {
+      final adapter = DioMockAdapter()..simulatedDelay = Duration.zero;
+      final repository = NoticeRepositoryImpl(
+        dioMockAdapter: adapter,
+        localService: NoticeLocalService(),
+      );
 
       final notices = await repository.fetchNotices();
       expect(notices.length, 12);
     });
 
-    test('Repository filters unread notices', () async {
-      final mockAdapter = DioMockAdapter();
-      mockAdapter.simulatedDelay = Duration.zero;
-      final localService = NoticeLocalService();
-      final repository = NoticeRepository(dioMockAdapter: mockAdapter, localService: localService);
+    test('GET /notices?filter=unread returns only unread notices', () async {
+      final adapter = DioMockAdapter()..simulatedDelay = Duration.zero;
+      final repository = NoticeRepositoryImpl(
+        dioMockAdapter: adapter,
+        localService: NoticeLocalService(),
+      );
 
-      final unreadNotices = await repository.fetchNotices(unreadOnly: true);
-      expect(unreadNotices.every((n) => !n.isRead), true);
+      final unread = await repository.fetchNotices(unreadOnly: true);
+      expect(unread.isNotEmpty, true);
+      expect(unread.every((n) => !n.isRead), true);
     });
 
-    test('LocalService persists read status across restart simulation', () async {
+    test('persists both read and unread overrides across restart', () async {
       final localService = NoticeLocalService();
-      await localService.markAsRead('n_001');
 
-      final readIds = await localService.getReadNoticeIds();
-      expect(readIds.contains('n_001'), true);
+      // Session 1: mark n_001 read and n_002 (initially read) unread
+      final adapter1 = DioMockAdapter()..simulatedDelay = Duration.zero;
+      final repo1 = NoticeRepositoryImpl(
+        dioMockAdapter: adapter1,
+        localService: localService,
+      );
+      await repo1.fetchNotices();
+      await repo1.markAsRead('n_001');
+      await repo1.markAsUnread('n_002');
 
-      await localService.markAsUnread('n_001');
-      final updatedIds = await localService.getReadNoticeIds();
-      expect(updatedIds.contains('n_001'), false);
+      // Session 2 (simulated restart with fresh DioMockAdapter)
+      final adapter2 = DioMockAdapter()..simulatedDelay = Duration.zero;
+      final repo2 = NoticeRepositoryImpl(
+        dioMockAdapter: adapter2,
+        localService: localService,
+      );
+      final notices = await repo2.fetchNotices();
+      expect(notices.firstWhere((n) => n.id == 'n_001').isRead, true);
+      expect(notices.firstWhere((n) => n.id == 'n_002').isRead, false);
+
+      final unreadOnly = await repo2.fetchNotices(unreadOnly: true);
+      expect(unreadOnly.any((n) => n.id == 'n_001'), false);
+      expect(unreadOnly.any((n) => n.id == 'n_002'), true);
     });
   });
 
-  group('NoticeListNotifier Optimistic Updates & Rollback Tests', () {
-    test('Optimistic markAsRead updates state immediately', () async {
-      final container = ProviderContainer();
-      final mockAdapter = container.read(dioMockAdapterProvider);
-      mockAdapter.simulatedDelay = Duration.zero;
+  group('Riverpod Codegen NoticeList & Filter Tests', () {
+    ProviderContainer createContainer({
+      Duration delay = Duration.zero,
+    }) {
+      return ProviderContainer(
+        overrides: [
+          dioMockAdapterProvider.overrideWith((ref) {
+            return DioMockAdapter()..simulatedDelay = delay;
+          }),
+        ],
+      );
+    }
 
-      final notifier = container.read(noticeListProvider.notifier);
-      await notifier.loadNotices();
+    test('optimistic markAsRead updates state and unread count immediately',
+        () async {
+      final container = createContainer();
+      addTearDown(container.dispose);
 
-      await notifier.markAsRead('n_001');
+      await container.read(noticeListProvider.future);
+      final initialUnread = container.read(unreadCountProvider);
 
-      final state = container.read(noticeListProvider);
-      state.whenData((notices) {
-        final notice001 = notices.firstWhere((n) => n.id == 'n_001');
-        expect(notice001.isRead, true);
-      });
+      await container.read(noticeListProvider.notifier).markAsRead('n_001');
+
+      final notices = container.read(noticeListProvider).requireValue;
+      expect(notices.firstWhere((n) => n.id == 'n_001').isRead, true);
+      expect(container.read(unreadCountProvider), initialUnread - 1);
     });
 
-    test('Single-shot failure triggers rollback and rollback event', () async {
-      final container = ProviderContainer();
-      final mockAdapter = container.read(dioMockAdapterProvider);
-      mockAdapter.simulatedDelay = Duration.zero;
+    test('single-shot debug failure rolls back markAsRead and emits event',
+        () async {
+      final container = createContainer();
+      addTearDown(container.dispose);
 
-      final notifier = container.read(noticeListProvider.notifier);
-      await notifier.loadNotices();
+      await container.read(noticeListProvider.future);
+      container.read(debugFailSwitchProvider.notifier).setEnabled(true);
 
-      // Enable single-shot debug failure directly on repository
-      container.read(noticeRepositoryProvider).triggerSingleShotFailure();
+      await container.read(noticeListProvider.notifier).markAsRead('n_003');
 
-      // Try marking unread notice n_003 as read (should fail & rollback)
-      await notifier.markAsRead('n_003');
+      final event = container.read(rollbackEventNotifierProvider);
+      expect(event, isNotNull);
+      expect(event!.noticeId, 'n_003');
+      expect(event.action, RollbackAction.markAsRead);
 
-      // Verify rollback event was emitted
-      final rollbackEvent = container.read(rollbackEventStreamProvider);
-      expect(rollbackEvent, isNotNull);
-      expect(rollbackEvent?.noticeId, 'n_003');
-
-      // Verify notice n_003 was rolled back to unread
-      final state = container.read(noticeListProvider);
-      state.whenData((notices) {
-        final notice003 = notices.firstWhere((n) => n.id == 'n_003');
-        expect(notice003.isRead, false);
-      });
+      final notices = container.read(noticeListProvider).requireValue;
+      expect(notices.firstWhere((n) => n.id == 'n_003').isRead, false);
+      expect(container.read(debugFailSwitchProvider), false);
     });
 
-    test('Mark all read optimistic update works', () async {
-      final container = ProviderContainer();
-      final mockAdapter = container.read(dioMockAdapterProvider);
-      mockAdapter.simulatedDelay = Duration.zero;
+    test('single-shot debug failure rolls back markAllAsRead', () async {
+      final container = createContainer();
+      addTearDown(container.dispose);
 
+      await container.read(noticeListProvider.future);
+      final beforeUnread = container.read(unreadCountProvider);
+
+      container.read(debugFailSwitchProvider.notifier).setEnabled(true);
+      await container.read(noticeListProvider.notifier).markAllAsRead();
+
+      expect(container.read(unreadCountProvider), beforeUnread);
+      final event = container.read(rollbackEventNotifierProvider);
+      expect(event?.action, RollbackAction.markAllAsRead);
+    });
+
+    test('single-shot debug failure on refresh transitions to AsyncError',
+        () async {
+      final container = createContainer();
+      addTearDown(container.dispose);
+
+      await container.read(noticeListProvider.future);
+
+      container.read(debugFailSwitchProvider.notifier).setEnabled(true);
+      await container.read(noticeListProvider.notifier).refresh();
+
+      expect(container.read(noticeListProvider).hasError, true);
+      expect(container.read(debugFailSwitchProvider), false);
+    });
+
+    test('swipe undo works even while markAsRead is still in flight', () async {
+      final container = createContainer(
+        delay: const Duration(milliseconds: 120),
+      );
+      addTearDown(container.dispose);
+
+      await container.read(noticeListProvider.future);
       final notifier = container.read(noticeListProvider.notifier);
-      await notifier.loadNotices();
 
-      await notifier.markAllAsRead();
+      // Start markAsRead (in-flight for 120ms)
+      final readFuture = notifier.markAsRead('n_001');
+      expect(
+        container
+            .read(noticeListProvider)
+            .requireValue
+            .firstWhere((n) => n.id == 'n_001')
+            .isRead,
+        true,
+      );
 
-      final state = container.read(noticeListProvider);
-      state.whenData((notices) {
-        expect(notices.every((n) => n.isRead), true);
-      });
+      // Tap Undo immediately while markAsRead is still pending
+      final undoFuture = notifier.markAsUnread('n_001', isUndo: true);
+      expect(
+        container
+            .read(noticeListProvider)
+            .requireValue
+            .firstWhere((n) => n.id == 'n_001')
+            .isRead,
+        false,
+      );
+
+      await Future.wait([readFuture, undoFuture]);
+
+      expect(
+        container
+            .read(noticeListProvider)
+            .requireValue
+            .firstWhere((n) => n.id == 'n_001')
+            .isRead,
+        false,
+      );
+    });
+
+    test('expanded notice remains visible in Unread filter until collapsed',
+        () async {
+      final container = createContainer();
+      addTearDown(container.dispose);
+
+      await container.read(noticeListProvider.future);
+      container
+          .read(noticeFilterProvider.notifier)
+          .setFilterType(NoticeFilterType.unread);
+
+      // Tap n_001: expand + mark read
+      container.read(expandedNoticesProvider.notifier).toggle('n_001');
+      await container.read(noticeListProvider.notifier).markAsRead('n_001');
+
+      final visibleWhileExpanded =
+          container.read(filteredNoticesProvider).requireValue;
+      expect(visibleWhileExpanded.any((n) => n.id == 'n_001'), true);
+
+      // Collapse n_001: now leaves Unread list
+      container.read(expandedNoticesProvider.notifier).toggle('n_001');
+      final visibleAfterCollapse =
+          container.read(filteredNoticesProvider).requireValue;
+      expect(visibleAfterCollapse.any((n) => n.id == 'n_001'), false);
     });
   });
 
-  group('AppLocalizations & Strings Tests', () {
-    test('English and Bangla formatted unread string', () {
-      final enStrings = AppStrings(AppLanguage.en);
-      final bnStrings = AppStrings(AppLanguage.bn);
-
-      expect(enStrings.formatUnread(5), '5 unread');
-      expect(bnStrings.formatUnread(5), '৫ টি অপঠিত');
-    });
-
-    test('Relative time formatting in EN and BN', () {
-      final enStrings = AppStrings(AppLanguage.en);
-      final bnStrings = AppStrings(AppLanguage.bn);
-
-      final now = DateTime.now();
-      final tenMinAgo = now.subtract(const Duration(minutes: 10));
-
-      expect(enStrings.formatTime(tenMinAgo), '10m ago');
-      expect(bnStrings.formatTime(tenMinAgo), '১০ মিনিট আগে');
+  group('LocaleFormatter Tests', () {
+    test('formats English and Bangla numerals accurately', () {
+      expect(LocaleFormatter.formatNumber(12, 'en'), '12');
+      expect(LocaleFormatter.formatNumber(12, 'bn'), '১২');
+      expect(LocaleFormatter.formatNumber(0, 'bn'), '০');
     });
   });
 }

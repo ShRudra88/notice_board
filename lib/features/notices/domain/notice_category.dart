@@ -1,4 +1,6 @@
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import '../../../core/theme/app_theme.dart';
 
 enum NoticeCategory {
   all,
@@ -6,58 +8,53 @@ enum NoticeCategory {
   exams,
   general,
   events,
-  emergency,
+  emergency;
+
+  static NoticeCategory fromJsonValue(String? value) {
+    final normalized = (value ?? 'general').toLowerCase();
+    return NoticeCategory.values.firstWhere(
+      (c) => c.name.toLowerCase() == normalized,
+      orElse: () => NoticeCategory.general,
+    );
+  }
 }
 
 extension NoticeCategoryX on NoticeCategory {
-  String get labelEn {
+  String get translationKey {
     switch (this) {
       case NoticeCategory.all:
-        return 'All';
+        return 'category_all';
       case NoticeCategory.classes:
-        return 'Classes';
+        return 'category_classes';
       case NoticeCategory.exams:
-        return 'Exams';
+        return 'category_exams';
       case NoticeCategory.general:
-        return 'General';
+        return 'category_general';
       case NoticeCategory.events:
-        return 'Events';
+        return 'category_events';
       case NoticeCategory.emergency:
-        return 'Emergency';
+        return 'category_emergency';
     }
   }
 
-  String get labelBn {
-    switch (this) {
-      case NoticeCategory.all:
-        return 'সব';
-      case NoticeCategory.classes:
-        return 'ক্লাস';
-      case NoticeCategory.exams:
-        return 'পরীক্ষা';
-      case NoticeCategory.general:
-        return 'সাধারণ';
-      case NoticeCategory.events:
-        return 'ইভেন্ট';
-      case NoticeCategory.emergency:
-        return 'জরুরি';
-    }
-  }
+  String get localizedLabel => translationKey.tr();
 
-  Color get color {
+  Color colorOf(BuildContext context) {
+    final semantic = context.semanticColors;
+    final colorScheme = Theme.of(context).colorScheme;
     switch (this) {
       case NoticeCategory.all:
-        return const Color(0xFF0891B2);
+        return colorScheme.primary;
       case NoticeCategory.classes:
-        return const Color(0xFF0284C7); // Sky Blue
+        return semantic.categoryClasses;
       case NoticeCategory.exams:
-        return const Color(0xFF7C3AED); // Purple
+        return semantic.categoryExams;
       case NoticeCategory.general:
-        return const Color(0xFF059669); // Emerald Green
+        return semantic.categoryGeneral;
       case NoticeCategory.events:
-        return const Color(0xFFD97706); // Amber
+        return semantic.categoryEvents;
       case NoticeCategory.emergency:
-        return const Color(0xFFE5484D); // Accent Red
+        return semantic.categoryEmergency;
     }
   }
 
@@ -70,7 +67,7 @@ extension NoticeCategoryX on NoticeCategory {
       case NoticeCategory.exams:
         return Icons.assignment_rounded;
       case NoticeCategory.general:
-        return Icons.info_outline_rounded;
+        return Icons.campaign_rounded;
       case NoticeCategory.events:
         return Icons.event_rounded;
       case NoticeCategory.emergency:
